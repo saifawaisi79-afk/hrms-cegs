@@ -1461,6 +1461,9 @@ form.wa-input-capsule-form {
 .cal-day:hover { background:var(--amber-mid); }
 .cal-day.present { background:var(--green-light); color:var(--green-dark); }
 .cal-day.late { background:var(--amber-mid); color:#92400E; }
+.cal-day.half-day { background:#FFEDD5; color:#C2410C; border:1px solid #FDBA74; }
+.cal-day.on-leave { background:#E0E7FF; color:#3730A3; border:1px solid #C7D2FE; }
+.cal-day.mixed { background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; }
 .cal-day.absent { background:var(--red-light); color:var(--red-dark); }
 .cal-day.today { outline:2px solid var(--amber); outline-offset:2px; font-weight:800; }
 .cal-day.empty { background:transparent; cursor:default; opacity:.15; }

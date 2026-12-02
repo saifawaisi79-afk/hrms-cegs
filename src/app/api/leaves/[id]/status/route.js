@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Leave from '@/lib/models/Leave';
 import User from '@/lib/models/User';
 import { getAuthUser, requireRole } from '@/lib/auth';
+import { recalculateUserLeavesAndPayroll } from '@/lib/attendance-deductions';
 
 // PUT /api/leaves/[id]/status
 export async function PUT(request, { params }) {
@@ -33,5 +34,30 @@ export async function PUT(request, { params }) {
     }
   }
 
-  return NextResponse.json({ message: `Leave request has been ${status}` });
+  let syncedMonths = [];
+  try {
+    syncedMonths = await recalculateUserLeavesAndPayroll(
+      leave.user_id,
+      leave.start_date,
+      leave.end_date
+    );
+  } catch (err) {
+    console.warn('recalculateUserLeavesAndPayroll warning:', err?.message || err);
+  }
+
+  const refreshed = await Leave.findById(params.id).lean();
+  return NextResponse.json({
+    message: `Leave request has been ${status}`,
+    leave: refreshed
+      ? {
+          id: refreshed._id.toString(),
+          status: refreshed.status,
+          pay_type: refreshed.pay_type,
+          paid_days: refreshed.paid_days,
+          unpaid_days: refreshed.unpaid_days,
+          total_days: refreshed.total_days,
+        }
+      : null,
+    syncedMonths,
+  });
 }

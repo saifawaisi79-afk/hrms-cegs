@@ -1,13 +1,12 @@
 /**
- * Auto-mark employees absent when they do not clock in AND have no sheet work.
- * Sheet/targets activity counts as present evidence (shared across devices).
+ * Auto-mark employees absent when they do not clock in on a working day
+ * (and have neither an approved leave nor an HR Permission override).
  */
 
-import { matchesSheetDate, normalizeCandidateDate } from '@/lib/candidate-dates';
 import { formatInOfficeTz, istIsoDate } from '@/lib/ist-time';
 
 export const TODAY_ABSENT_AFTER_HOUR = 19; // 7:00 PM IST
-export const ABSENT_LOOKBACK_DAYS = 21;
+export const ABSENT_LOOKBACK_DAYS = 45;
 
 /** Calendar date in Asia/Kolkata (not server UTC). */
 export function toIsoDate(d = new Date()) {
@@ -69,23 +68,28 @@ export function isOnApprovedLeave(leaves, user, isoDate) {
   });
 }
 
-/** True if employee clocked in (present/late) — not absent. */
+/** True if employee has a genuine punch or HR override (present/late/half_day) — ignores legacy sheet-only rows without clock-in. */
 export function hasAttended(attendance, userId, isoDate) {
-  return (attendance || []).some(
-    (a) =>
-      String(a.uid || a.user_id) === String(userId) &&
-      String(a.date).slice(0, 10) === isoDate &&
-      ['present', 'late', 'half_day'].includes(String(a.status || '').toLowerCase())
-  );
+  return (attendance || []).some((a) => {
+    if (String(a.uid || a.user_id) !== String(userId)) return false;
+    if (String(a.date).slice(0, 10) !== isoDate) return false;
+    const status = String(a.status || '').toLowerCase();
+    if (!['present', 'late', 'half_day'].includes(status)) return false;
+    const src = String(a.source || 'clock').toLowerCase();
+    if (src === 'sheet' && !a.in && !a.check_in_time) return false;
+    return true;
+  });
 }
 
-/** True if any attendance row exists for that day (including absent). */
+/** True if any genuine attendance or absent row exists for that day (ignores unpunched sheet rows). */
 export function hasAttendanceRow(attendance, userId, isoDate) {
-  return (attendance || []).some(
-    (a) =>
-      String(a.uid || a.user_id) === String(userId) &&
-      String(a.date).slice(0, 10) === isoDate
-  );
+  return (attendance || []).some((a) => {
+    if (String(a.uid || a.user_id) !== String(userId)) return false;
+    if (String(a.date).slice(0, 10) !== isoDate) return false;
+    const src = String(a.source || 'clock').toLowerCase();
+    if (src === 'sheet' && !a.in && !a.check_in_time) return false;
+    return true;
+  });
 }
 
 function namesMatch(a, b) {
@@ -108,17 +112,9 @@ function namesMatch(a, b) {
   return ta.some((t) => tb.some((u) => t === u || t.startsWith(u) || u.startsWith(t)));
 }
 
-/**
- * Targets/Calls sheet activity for that day = evidence they worked (present).
- */
-export function hasSheetWork(candidates, user, isoDate) {
-  if (!user) return false;
-  const name = user.name || '';
-  return (candidates || []).some((c) => {
-    const candIso = normalizeCandidateDate(c?.date) || (matchesSheetDate(c, isoDate) ? isoDate : '');
-    if (candIso !== isoDate && !matchesSheetDate(c, isoDate)) return false;
-    return namesMatch(c.employee, name);
-  });
+/** Kept for API compatibility; sheet rows alone no longer override missing clock-ins. */
+export function hasSheetWork() {
+  return false;
 }
 
 /**
@@ -152,7 +148,6 @@ export function findMissingAbsentees({
       if (!joinedOnOrBefore(user, date)) continue;
       if (isOnApprovedLeave(leaves, user, date)) continue;
       if (hasAttended(attendance, uid, date)) continue;
-      if (hasSheetWork(candidates, user, date)) continue;
       // Already have an absent row — do not duplicate
       if (hasAttendanceRow(attendance, uid, date)) continue;
       missing.push({
@@ -205,24 +200,30 @@ export function buildAbsentCalendarEvents(absentRecords, users = []) {
 }
 
 /**
- * Remove false auto-absents when the person actually attended or did sheet work.
+ * Remove duplicate/stale absent rows when a genuine clock punch/override OR approved leave exists.
  */
-export function purgeFalseAutoAbsents(attendance = [], users = [], candidates = []) {
+export function purgeFalseAutoAbsents(attendance = [], users = [], _candidates = [], leaves = []) {
   const presentKeys = new Set(
     (attendance || [])
-      .filter((a) => ['present', 'late', 'half_day'].includes(String(a.status || '').toLowerCase()))
+      .filter((a) => {
+        const status = String(a.status || '').toLowerCase();
+        if (!['present', 'late', 'half_day'].includes(status)) return false;
+        const src = String(a.source || 'clock').toLowerCase();
+        return !(src === 'sheet' && !a.in && !a.check_in_time);
+      })
       .map((a) => `${a.uid || a.user_id}_${String(a.date).slice(0, 10)}`)
   );
 
   return (attendance || []).filter((a) => {
+    const src = String(a.source || 'clock').toLowerCase();
+    if (src === 'sheet' && !a.in && !a.check_in_time) return false;
     if (String(a.status || '').toLowerCase() !== 'absent') return true;
     const uid = String(a.uid || a.user_id);
     const date = String(a.date).slice(0, 10);
     if (presentKeys.has(`${uid}_${date}`)) return false;
-    // Only purge auto-marked absents when sheet work proves they worked
-    if (a.auto) {
-      const user = (users || []).find((u) => String(u.id) === uid || String(u._id) === uid);
-      if (user && hasSheetWork(candidates, user, date)) return false;
+    if (a.auto && Array.isArray(leaves) && leaves.length > 0) {
+      const user = (users || []).find((u) => String(u.id || u._id) === uid);
+      if (user && isOnApprovedLeave(leaves, user, date)) return false;
     }
     return true;
   });

@@ -459,11 +459,14 @@ export function AppProvider({ children }) {
     const pull = async () => {
       try {
         const activeToken = getAuthToken() || token;
-        const [warnRes, payRes] = await Promise.all([
+        const [warnRes, payRes, leaveRes] = await Promise.all([
           fetch(`${API_BASE}/attendance-warnings`, {
             headers: { Authorization: `Bearer ${activeToken}` },
           }),
           fetch(`${API_BASE}/payroll`, {
+            headers: { Authorization: `Bearer ${activeToken}` },
+          }),
+          fetch(`${API_BASE}/leaves`, {
             headers: { Authorization: `Bearer ${activeToken}` },
           }),
         ]);
@@ -474,6 +477,35 @@ export function AppProvider({ children }) {
             setDb((prev) => {
               Store.set('attendanceWarnings', rows);
               return { ...prev, attendanceWarnings: rows };
+            });
+          }
+        }
+        if (leaveRes.ok) {
+          const data = await leaveRes.json().catch(() => ({}));
+          const rawLeaves = Array.isArray(data) ? data : data.leaves || [];
+          if (Array.isArray(rawLeaves) && !cancelled) {
+            const mappedLeaves = rawLeaves.map((l) => ({
+              id: l.id || l._id,
+              uid: l.uid || l.user_id,
+              user_id: l.user_id || l.uid,
+              type: l.type || l.leave_type,
+              start: l.start || l.start_date,
+              end: l.end || l.end_date,
+              reason: l.reason || '',
+              status: l.status || 'pending',
+              applied: l.applied || l.applied_date,
+              payType: l.payType || l.pay_type,
+              paidDays: l.paidDays ?? l.paid_days ?? 0,
+              unpaidDays: l.unpaidDays ?? l.unpaid_days ?? 0,
+              totalDays: l.totalDays ?? l.total_days ?? 0,
+              employee_name: l.employee_name,
+              employee_title: l.employee_title || l.designation,
+              avatar_url: l.avatar_url,
+              note: l.rejection_reason || l.note || '',
+            }));
+            setDb((prev) => {
+              Store.set('leaves', mappedLeaves);
+              return { ...prev, leaves: mappedLeaves };
             });
           }
         }
@@ -488,7 +520,12 @@ export function AppProvider({ children }) {
               deductions: p.deductions ?? 0,
               attendanceWarnings: p.attendanceWarnings ?? p.attendance_warnings ?? 0,
               halfDaysCut: p.halfDaysCut ?? p.half_days_cut ?? 0,
-              attendancePenalty: p.attendancePenalty ?? p.attendance_penalty ?? p.deductions ?? 0,
+              attendancePenalty:
+                p.attendancePenalty ??
+                p.attendance_penalty ??
+                Math.max(0, (p.deductions ?? 0) - (p.leaveDeduction ?? p.leave_deduction ?? 0)),
+              unpaidLeaveDays: p.unpaidLeaveDays ?? p.unpaid_leave_days ?? 0,
+              leaveDeduction: p.leaveDeduction ?? p.leave_deduction ?? 0,
             }));
             setDb((prev) => {
               const validUserIds = new Set((prev.users || []).map((u) => String(u.id || u._id)));

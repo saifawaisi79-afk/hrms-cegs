@@ -100,13 +100,23 @@ export function getLunchWindowLabel(user) {
   return '3:00 PM – 3:30 PM';
 }
 
-/** Late if after login start + grace (default 10:00 + 15 → 10:15; Raheel 11:00 + 15 → 11:15). */
+/** Late if strictly after login start + grace (exact to the second, e.g. 10:15:01+ is late). */
 export function isLateClockIn(now = new Date(), settings, user) {
   const { deadlineH, deadlineMin } = getLateClockDeadline(user, settings);
-  const { hour: curH, minute: curM } = formatInOfficeTz(now);
-  if (curH > deadlineH) return true;
-  if (curH === deadlineH && curM > deadlineMin) return true;
-  return false;
+  const { hour: curH, minute: curM, second: curS = 0 } = formatInOfficeTz(now);
+  const deadlineSecs = deadlineH * 3600 + deadlineMin * 60;
+  const curSecs = curH * 3600 + curM * 60 + (Number.isFinite(curS) ? curS : 0);
+  return curSecs > deadlineSecs;
+}
+
+/** Check whether an HH:mm[:ss] IST punch string is strictly after login start + grace. */
+export function isTimeStringLate(timeStr, settings, user) {
+  const m = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return false;
+  const { deadlineH, deadlineMin } = getLateClockDeadline(user, settings);
+  const curSecs = parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3] || '0', 10);
+  const deadlineSecs = deadlineH * 3600 + deadlineMin * 60;
+  return curSecs > deadlineSecs;
 }
 
 export function monthYearFromDate(d = new Date()) {

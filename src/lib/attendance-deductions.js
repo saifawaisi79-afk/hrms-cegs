@@ -28,6 +28,10 @@ import {
   halfDaysFromMistakeCount,
   hasCompanyVisitOnRecord,
 } from '@/lib/attendance-policy';
+import {
+  evaluateUserLeaveAllocations,
+  getEmployeeMonthlyLeaveBreakdown,
+} from '@/lib/leave-policy';
 
 export const ATTENDANCE_WARNING_TYPES = ['late_clock_in', 'late_lunch_return', 'early_clock_out', 'below_40_percent', 'performance_below_40', 'clause40'];
 export const BELOW_40_TYPES = ['below_40_percent', 'performance_below_40', 'clause40'];
@@ -52,7 +56,11 @@ export function flattenPayrollSlip(p) {
   const obj = p.toObject ? p.toObject() : p;
   const uid = obj.user_id?._id?.toString() || obj.user_id?.toString() || null;
   const deductions = Number(obj.deductions) || 0;
-  const attendancePenalty = Number(obj.attendance_penalty ?? obj.attendancePenalty ?? deductions) || 0;
+  const leaveDeduction = Number(obj.leave_deduction ?? obj.leaveDeduction) || 0;
+  const unpaidLeaveDays = Number(obj.unpaid_leave_days ?? obj.unpaidLeaveDays) || 0;
+  const attendancePenalty = Number(
+    obj.attendance_penalty ?? obj.attendancePenalty ?? Math.max(0, deductions - leaveDeduction)
+  ) || 0;
   const warningCount = Number(obj.attendance_warnings ?? obj.attendanceWarnings) || 0;
   const halfDays = Number(obj.half_days_cut ?? obj.halfDaysCut) || 0;
   return {
@@ -70,6 +78,8 @@ export function flattenPayrollSlip(p) {
     net: obj.net_salary,
     deductions,
     attendancePenalty,
+    unpaidLeaveDays,
+    leaveDeduction,
     attendanceWarnings: warningCount,
     halfDaysCut: halfDays,
     date: obj.processed_date || obj.date || null,
@@ -131,7 +141,13 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
   const dailyRate = basic > 0 ? (basic / 30) : 0;
   const halfDayRate = Math.round(dailyRate / 2);
   const attendancePenalty = Math.round(halfDaysCut * halfDayRate);
-  const deductions = attendancePenalty;
+
+  const approvedLeaves = await Leave.find({ user_id: userId, status: 'approved' }).lean();
+  const leaveBreakdown = getEmployeeMonthlyLeaveBreakdown(approvedLeaves, userId, month, year, basic);
+  const unpaidLeaveDays = leaveBreakdown.unpaidLeaveDays;
+  const leaveDeduction = leaveBreakdown.totalDeduction;
+
+  const deductions = attendancePenalty + leaveDeduction;
   const netSalary = basic + allowances + overtime + bonus - deductions;
 
   const doc = await Payroll.findOneAndUpdate(
@@ -147,6 +163,8 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
         attendance_warnings: mapped.length,
         half_days_cut: halfDaysCut,
         attendance_penalty: attendancePenalty,
+        unpaid_leave_days: unpaidLeaveDays,
+        leave_deduction: leaveDeduction,
       },
       $setOnInsert: {
         user_id: userId,
@@ -159,6 +177,60 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
     { upsert: true, new: true }
   );
   return doc;
+}
+
+/**
+ * Re-evaluate paid/unpaid split for all consuming leaves of a user in MongoDB
+ * under the strict 2 paid days / calendar month policy, then sync affected payroll months.
+ */
+export async function recalculateUserLeavesAndPayroll(userId, startDate, endDate) {
+  const userLeaves = await Leave.find({ user_id: userId }).lean();
+  const alloc = evaluateUserLeaveAllocations(userLeaves, userId, {
+    statuses: ['approved', 'pending'],
+  });
+
+  for (const row of userLeaves) {
+    const rid = row._id.toString();
+    const next = alloc.byLeaveId.get(rid);
+    if (!next) continue;
+    if (
+      row.pay_type !== next.payType ||
+      Number(row.paid_days) !== next.paidDays ||
+      Number(row.unpaid_days) !== next.unpaidDays ||
+      Number(row.total_days) !== next.totalDays
+    ) {
+      await Leave.updateOne(
+        { _id: row._id },
+        {
+          $set: {
+            pay_type: next.payType,
+            paid_days: next.paidDays,
+            unpaid_days: next.unpaidDays,
+            total_days: next.totalDays,
+          },
+        }
+      );
+    }
+  }
+
+  const ymSet = new Set();
+  for (const row of userLeaves) {
+    if (String(row.start_date || '').length >= 7) ymSet.add(String(row.start_date).slice(0, 7));
+    if (String(row.end_date || '').length >= 7) ymSet.add(String(row.end_date).slice(0, 7));
+  }
+  if (startDate && String(startDate).length >= 7) ymSet.add(String(startDate).slice(0, 7));
+  if (endDate && String(endDate).length >= 7) ymSet.add(String(endDate).slice(0, 7));
+
+  const syncedMonths = [];
+  for (const ym of ymSet) {
+    const [yStr, mStr] = ym.split('-');
+    const y = parseInt(yStr, 10);
+    const m = parseInt(mStr, 10);
+    if (!y || !m) continue;
+    await syncPayrollAttendanceDeduction(userId, m, y);
+    syncedMonths.push({ month: m, year: y });
+  }
+  return syncedMonths;
 }
 
 const WARNING_TITLES = {
@@ -503,6 +575,8 @@ export async function processMonthlyPayroll(month, year) {
           attendance_warnings: 0,
           half_days_cut: 0,
           attendance_penalty: 0,
+          unpaid_leave_days: 0,
+          leave_deduction: 0,
         },
       },
       { upsert: true }

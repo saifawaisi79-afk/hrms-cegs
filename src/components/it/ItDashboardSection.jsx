@@ -56,8 +56,9 @@ export function ItDashboardSection({ user, db, save, setView }) {
   const lowCount = tasks.filter((t) => t.priority === 'Low' && t.status !== 'Completed' && t.status !== 'Cancelled').length;
 
   // Leave balance
-  const userLeaves = (db?.leaves || []).filter((l) => l.user_id === user?.id || l.user_id === user?._id);
-  const leaveSummary = calcLeaveBalance ? calcLeaveBalance(userLeaves, user?.joining_date) : { balance: 12, used: 0 };
+  const myIdStr = String(user?.id || user?._id || '');
+  const userLeaves = (db?.leaves || []).filter((l) => String(l.uid || l.user_id || '') === myIdStr);
+  const leaveSummary = calcLeaveBalance ? calcLeaveBalance(db?.leaves || userLeaves, myIdStr, new Date(), user?.joining_date) : { balance: 12, used: 0 };
 
   const getPriorityBadgeClass = (p) => {
     switch (p) {

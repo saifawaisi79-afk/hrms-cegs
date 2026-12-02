@@ -12,6 +12,8 @@ const PayrollSchema = new mongoose.Schema({
   attendance_warnings: { type: Number, default: 0 },
   half_days_cut:       { type: Number, default: 0 },
   attendance_penalty:  { type: Number, default: 0 },
+  unpaid_leave_days:   { type: Number, default: 0 },
+  leave_deduction:     { type: Number, default: 0 },
   net_salary:     { type: Number, required: true },
   status:         { type: String, enum: ['processed', 'draft', 'on_hold'], default: 'draft' },
   previous_status:{ type: String, enum: ['processed', 'draft'], default: 'processed' },

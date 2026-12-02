@@ -4,10 +4,9 @@ import Leave from '@/lib/models/Leave';
 import User from '@/lib/models/User';
 import { getAuthUser } from '@/lib/auth';
 import {
-  allocateLeavePay,
+  allocateLeaveRequestForUser,
   calcLeaveBalance,
   countLeaveDays,
-  typeRemainingFor,
 } from '@/lib/leave-policy';
 
 function flattenLeave(l) {
@@ -108,16 +107,19 @@ export async function POST(request) {
   await connectDB();
   const myRows = await Leave.find({ user_id: authUser.id }).lean();
   const me = await User.findById(authUser.id).select('joining_date').lean();
+  const balanceLeaves = toBalanceLeaves(myRows, authUser.id);
   const balance = calcLeaveBalance(
-    toBalanceLeaves(myRows, authUser.id),
+    balanceLeaves,
     authUser.id,
     new Date(),
     me?.joining_date
   );
-  const alloc = allocateLeavePay(
-    days,
-    balance.available,
-    typeRemainingFor(balance, leave_type)
+  const alloc = allocateLeaveRequestForUser(
+    balanceLeaves,
+    authUser.id,
+    start_date,
+    end_date,
+    leave_type
   );
 
   const appliedDate = new Date().toISOString().split('T')[0];
