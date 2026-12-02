@@ -459,7 +459,7 @@ export function AppProvider({ children }) {
     const pull = async () => {
       try {
         const activeToken = getAuthToken() || token;
-        const [warnRes, payRes, leaveRes] = await Promise.all([
+        const [warnRes, payRes, leaveRes, attRes] = await Promise.all([
           fetch(`${API_BASE}/attendance-warnings`, {
             headers: { Authorization: `Bearer ${activeToken}` },
           }),
@@ -467,6 +467,9 @@ export function AppProvider({ children }) {
             headers: { Authorization: `Bearer ${activeToken}` },
           }),
           fetch(`${API_BASE}/leaves`, {
+            headers: { Authorization: `Bearer ${activeToken}` },
+          }),
+          fetch(`${API_BASE}/attendance`, {
             headers: { Authorization: `Bearer ${activeToken}` },
           }),
         ]);
@@ -477,6 +480,31 @@ export function AppProvider({ children }) {
             setDb((prev) => {
               Store.set('attendanceWarnings', rows);
               return { ...prev, attendanceWarnings: rows };
+            });
+          }
+        }
+        if (attRes.ok) {
+          const attRows = await attRes.json().catch(() => []);
+          if (Array.isArray(attRows) && !cancelled) {
+            const mappedAtt = attRows.map((a) => {
+              const rawSource = String(a.source || (a.status === 'absent' ? 'auto' : 'clock')).toLowerCase();
+              const isSheet = rawSource === 'sheet' && !a.in && !a.check_in_time;
+              return {
+                ...a,
+                id: a.id || a._id,
+                uid: a.uid || a.user_id,
+                date: a.date,
+                in: isSheet ? null : (a.in || a.check_in_time || null),
+                out: isSheet ? null : (a.out || a.check_out_time || null),
+                status: isSheet ? 'absent' : a.status,
+                hrs: isSheet ? 0 : (a.hrs ?? a.work_hours ?? 0),
+                auto: isSheet || rawSource === 'auto',
+                source: isSheet ? 'auto' : rawSource,
+              };
+            });
+            setDb((prev) => {
+              Store.set('attendance', mappedAtt);
+              return { ...prev, attendance: mappedAtt };
             });
           }
         }

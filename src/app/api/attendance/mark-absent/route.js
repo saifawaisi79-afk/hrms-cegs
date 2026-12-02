@@ -6,6 +6,7 @@ import Attendance from '@/lib/models/Attendance';
 import Leave from '@/lib/models/Leave';
 import { getAuthUser } from '@/lib/auth';
 import { isTimeStringLate } from '@/lib/attendance-policy';
+import { syncPayrollAttendanceDeduction } from '@/lib/attendance-deductions';
 import {
   ABSENT_LOOKBACK_DAYS,
   findMissingAbsentees,
@@ -67,6 +68,12 @@ async function markAbsentees(request) {
   }
 
   let repaired = 0;
+  const affectedUserMonths = new Set();
+  const trackAffected = (uidStr, iso) => {
+    if (!uidStr || !iso || String(iso).length < 7) return;
+    affectedUserMonths.add(`${uidStr}:${String(iso).slice(0, 7)}`);
+  };
+
   for (const row of attendanceRows) {
     const uid = row.user_id?.toString();
     const user = userById.get(uid);
@@ -94,6 +101,7 @@ async function markAbsentees(request) {
         );
       }
       repaired += 1;
+      trackAffected(uid, row.date);
       continue;
     }
 
@@ -101,6 +109,7 @@ async function markAbsentees(request) {
     if (status === 'absent' && !row.check_in_time && isOnApprovedLeave(leaves, user, row.date)) {
       await Attendance.deleteOne({ _id: row._id });
       repaired += 1;
+      trackAffected(uid, row.date);
       continue;
     }
 
@@ -156,6 +165,7 @@ async function markAbsentees(request) {
           }
         );
         repaired += 1;
+        trackAffected(m.uid, m.date);
       }
       continue;
     }
@@ -170,6 +180,20 @@ async function markAbsentees(request) {
       source: 'auto',
     });
     created += 1;
+    trackAffected(m.uid, m.date);
+  }
+
+  for (const key of affectedUserMonths) {
+    const [uId, ym] = key.split(':');
+    const [yStr, mStr] = (ym || '').split('-');
+    const yNum = parseInt(yStr, 10);
+    const mNum = parseInt(mStr, 10);
+    if (!uId || !yNum || !mNum) continue;
+    try {
+      await syncPayrollAttendanceDeduction(uId, mNum, yNum);
+    } catch (err) {
+      console.warn('mark-absent payroll sync warning:', err?.message || err);
+    }
   }
 
   return NextResponse.json({

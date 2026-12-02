@@ -117,7 +117,7 @@ export async function countSavedMonthlyWarnings(userId, month, year) {
 }
 
 export async function syncPayrollAttendanceDeduction(userId, month, year) {
-  const user = await User.findById(userId).select('basic_salary allowances salary').lean();
+  const user = await User.findById(userId).select('basic_salary allowances salary joining_date').lean();
   const existing = await Payroll.findOne({ user_id: userId, month, year });
   const basic = Number(user?.basic_salary ?? user?.salary ?? existing?.basic_salary) || 0;
   const allowances = Math.max(0, Number(user?.allowances ?? existing?.allowances) || 0);
@@ -142,8 +142,25 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
   const halfDayRate = Math.round(dailyRate / 2);
   const attendancePenalty = Math.round(halfDaysCut * halfDayRate);
 
-  const approvedLeaves = await Leave.find({ user_id: userId, status: 'approved' }).lean();
-  const leaveBreakdown = getEmployeeMonthlyLeaveBreakdown(approvedLeaves, userId, month, year, basic);
+  const monthStr = String(month).padStart(2, '0');
+  const startStr = `${year}-${monthStr}-01`;
+  const endStr = `${year}-${monthStr}-31`;
+
+  const [approvedLeaves, monthAttendance] = await Promise.all([
+    Leave.find({ user_id: userId, status: 'approved' }).lean(),
+    Attendance.find({ user_id: userId, date: { $gte: startStr, $lte: endStr } })
+      .select('user_id date status check_in_time source')
+      .lean(),
+  ]);
+  const leaveBreakdown = getEmployeeMonthlyLeaveBreakdown(
+    approvedLeaves,
+    userId,
+    month,
+    year,
+    basic,
+    monthAttendance,
+    user?.joining_date
+  );
   const unpaidLeaveDays = leaveBreakdown.unpaidLeaveDays;
   const leaveDeduction = leaveBreakdown.totalDeduction;
 

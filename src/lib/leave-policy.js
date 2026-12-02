@@ -1,8 +1,11 @@
 /**
- * Leave policy (strict monthly paid allowance, no carry-forward):
- * - Every employee gets 2 paid leave days per calendar month.
- * - From the 3rd leave day in that calendar month onward, leave is Unpaid (full-day salary deduction).
- * - Annual reference caps: 12 Casual + 12 Sick = 24 / year.
+ * Leave & monthly absence quota policy:
+ * - Strictly 2 paid leave/off days per calendar month during 2026 (NO carry-forward in 2026).
+ * - Carry-forward starts in 2027 (CARRY_FORWARD_START_YEAR) with the new calendar year & fresh leave counts
+ *   (24/year = 12 Casual + 12 Sick, 2 paid/month carrying forward only within that calendar year).
+ * - From Nov 2026 onward, both Approved Leaves and Unexcused Attendance Absences count against the
+ *   employee's monthly 2 paid leave days; from the 3rd leave/absent day onward in a month, every excess
+ *   day incurs a full-day salary deduction (basic / 30).
  * - Sundays are office holidays and excluded from working leave-day counts.
  */
 
@@ -10,6 +13,12 @@ export const PAID_LEAVES_PER_MONTH = 2;
 export const CASUAL_ANNUAL = 12;
 export const SICK_ANNUAL = 12;
 export const ANNUAL_TOTAL = CASUAL_ANNUAL + SICK_ANNUAL; // 24
+export const CARRY_FORWARD_START_YEAR = 2027;
+export const ABSENT_COUNTED_FROM_YM = '2026-11';
+
+export function hasCarryForwardForYear(year) {
+  return Number(year) >= CARRY_FORWARD_START_YEAR;
+}
 
 function parseIsoDateUtc(value) {
   const s = String(value || '').trim().slice(0, 10);
@@ -72,15 +81,33 @@ function normalizeLeaveRecord(l, fallbackUid) {
   };
 }
 
+function monthsElapsedInCarryYear(year, month, joiningDate) {
+  const y = Number(year);
+  const m = Number(month);
+  let startMonth = 1;
+  if (joiningDate) {
+    const j = new Date(joiningDate);
+    if (!Number.isNaN(j.getTime())) {
+      const jy = j.getFullYear();
+      const jm = j.getMonth() + 1;
+      if (jy > y) return 0;
+      if (jy === y) startMonth = Math.max(1, jm);
+    }
+  }
+  return Math.max(0, m - startMonth + 1);
+}
+
 /**
- * Evaluate paid vs unpaid allocation chronologically per calendar month
- * with NO carry-forward across months (strictly 2 paid days / calendar month).
+ * Evaluate paid vs unpaid allocation chronologically.
+ * - For years < 2027: strictly 2 paid days / calendar month, NO carry-forward across months.
+ * - For years >= 2027: 2 paid days / month with carry-forward within that calendar year (max 24 / year).
  */
 export function evaluateUserLeaveAllocations(leaves, userId, options = {}) {
   const uidStr = String(userId || '');
   const allowedStatuses = new Set(
     (options.statuses || ['approved', 'pending']).map((s) => String(s).toLowerCase())
   );
+  const joiningDate = options.joiningDate || null;
 
   const mine = (leaves || [])
     .map((l) => normalizeLeaveRecord(l, uidStr))
@@ -95,6 +122,7 @@ export function evaluateUserLeaveAllocations(leaves, userId, options = {}) {
   });
 
   const usedInMonth = {};
+  const paidInYear = {};
   const typedPaidInYear = {};
   const seenDates = new Set();
   const byLeaveId = new Map();
@@ -113,19 +141,34 @@ export function evaluateUserLeaveAllocations(leaves, userId, options = {}) {
       seenDates.add(d);
 
       const ym = d.slice(0, 7);
-      const yr = d.slice(0, 4);
+      const yrNum = parseInt(d.slice(0, 4), 10);
+      const moNum = parseInt(d.slice(5, 7), 10);
+      const yr = String(yrNum);
       const monthSlot = (usedInMonth[ym] || 0) + 1;
       usedInMonth[ym] = monthSlot;
 
       const yearTypeKey = `${yr}:${kind}`;
       const usedType = typedPaidInYear[yearTypeKey] || 0;
-      const withinMonthlyQuota = monthSlot <= PAID_LEAVES_PER_MONTH;
+      const usedYearTotal = paidInYear[yr] || 0;
+
+      let withinMonthlyQuota;
+      if (hasCarryForwardForYear(yrNum)) {
+        const accruedByNow = Math.min(
+          monthsElapsedInCarryYear(yrNum, moNum, joiningDate) * PAID_LEAVES_PER_MONTH,
+          ANNUAL_TOTAL
+        );
+        withinMonthlyQuota = usedYearTotal < accruedByNow;
+      } else {
+        withinMonthlyQuota = monthSlot <= PAID_LEAVES_PER_MONTH;
+      }
+
       const withinAnnualTypeCap = usedType < typeCap;
       const isPaid = withinMonthlyQuota && withinAnnualTypeCap;
 
       if (isPaid) {
         paidDays += 1;
         typedPaidInYear[yearTypeKey] = usedType + 1;
+        paidInYear[yr] = usedYearTotal + 1;
       } else {
         unpaidDays += 1;
       }
@@ -162,14 +205,14 @@ export function evaluateUserLeaveAllocations(leaves, userId, options = {}) {
     });
   }
 
-  return { byLeaveId, byMonth, usedInMonth, typedPaidInYear };
+  return { byLeaveId, byMonth, usedInMonth, typedPaidInYear, paidInYear };
 }
 
 /**
  * Preview/allocate paid vs unpaid days for a prospective or newly submitted leave request,
  * taking its target month(s) and existing approved/pending leaves into account.
  */
-export function allocateLeaveRequestForUser(leaves, userId, start, end, leaveType = 'casual') {
+export function allocateLeaveRequestForUser(leaves, userId, start, end, leaveType = 'casual', joiningDate = null) {
   const days = enumerateLeaveWorkingDates(start, end);
   if (days.length === 0) {
     return {
@@ -197,6 +240,7 @@ export function allocateLeaveRequestForUser(leaves, userId, start, end, leaveTyp
   );
   const res = evaluateUserLeaveAllocations([...filteredExisting, synthetic], userId, {
     statuses: ['approved', 'pending'],
+    joiningDate,
   });
   const entry = res.byLeaveId.get(previewId) || {
     paidDays: 0,
@@ -216,52 +260,148 @@ export function allocateLeaveRequestForUser(leaves, userId, start, end, leaveTyp
 }
 
 /**
- * Monthly approved unpaid leave breakdown for payroll & payslip deduction calculations.
- * Policy: First 2 approved leave days in each calendar month are Paid (₹0 cut).
- * From the 3rd leave day onward in that month, each day incurs a full-day deduction (basic / 30).
+ * Monthly approved leave & attendance absence breakdown for payroll & payslip deductions.
+ * - Counts both approved Leave days AND unexcused Attendance 'absent' days (from Nov 2026 onward),
+ *   deduplicated by date and skipping any day the employee clocked in or was marked present/override.
+ * - First `paidQuota` (2 in 2026; plus intra-year carry-in starting 2027) off days in the month = Paid (₹0).
+ * - Every excess leave/absent day beyond the paid quota incurs 1 full-day deduction (Math.round(basic / 30)).
  */
-export function getEmployeeMonthlyLeaveBreakdown(leaves, userId, month, year, basicSalary) {
+export function getEmployeeMonthlyLeaveBreakdown(
+  leaves,
+  userId,
+  month,
+  year,
+  basicSalary,
+  attendanceRecords = [],
+  joiningDate = null
+) {
   const m = Number(month);
   const y = Number(year);
+  const uidStr = String(userId || '');
   const ym = `${y}-${String(m).padStart(2, '0')}`;
   const basic = Number(basicSalary) || 0;
   const dailyRate = basic > 0 ? Math.round(basic / 30) : 0;
 
-  const evalRes = evaluateUserLeaveAllocations(leaves, userId, {
-    statuses: ['approved'],
-  });
-  const monthDays = (evalRes.byMonth[ym] || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  // Determine paid quota for (m, y): strict 2 in 2026; intra-year carry-forward from 2027 onward
+  let paidQuota = PAID_LEAVES_PER_MONTH;
+  let carryIn = 0;
+  if (hasCarryForwardForYear(y)) {
+    const evalPrior = evaluateUserLeaveAllocations(leaves, uidStr, {
+      statuses: ['approved'],
+      joiningDate,
+    });
+    let paidBeforeMonth = 0;
+    for (const [keyYm, list] of Object.entries(evalPrior.byMonth || {})) {
+      if (keyYm.startsWith(`${y}-`) && keyYm < ym) {
+        paidBeforeMonth += list.filter((x) => !x.isUnpaid).length;
+      }
+    }
+    const elapsedBefore = Math.max(0, monthsElapsedInCarryYear(y, m, joiningDate) - 1);
+    const accruedBefore = Math.min(elapsedBefore * PAID_LEAVES_PER_MONTH, ANNUAL_TOTAL);
+    carryIn = Math.max(0, accruedBefore - paidBeforeMonth);
+    paidQuota = Math.min(PAID_LEAVES_PER_MONTH + carryIn, Math.max(0, ANNUAL_TOTAL - paidBeforeMonth));
+  }
 
+  // Real attendance punches/overrides worked on any date in this month should not double-count as absent/off
+  const workedDates = new Set();
+  const absentEntriesByDate = new Map();
+  for (const a of attendanceRecords || []) {
+    const aUid = String(a?.uid || a?.user_id?._id || a?.user_id || '');
+    if (uidStr && aUid !== uidStr) continue;
+    const dStr = String(a?.date || '').slice(0, 10);
+    if (!dStr.startsWith(ym)) continue;
+    const st = String(a?.status || '').toLowerCase();
+    const src = String(a?.source || 'clock').toLowerCase();
+    const hasIn = !!(a?.in || a?.check_in_time);
+    if (['present', 'late', 'half_day'].includes(st) && !(src === 'sheet' && !hasIn)) {
+      workedDates.add(dStr);
+    } else if (ym >= ABSENT_COUNTED_FROM_YM && (st === 'absent' || (src === 'sheet' && !hasIn))) {
+      const dt = parseIsoDateUtc(dStr);
+      if (dt && dt.getUTCDay() !== 0 && !absentEntriesByDate.has(dStr)) {
+        absentEntriesByDate.set(dStr, {
+          date: dStr,
+          sourceType: 'absent',
+          leaveId: `absent-${dStr}`,
+          leaveType: 'absent',
+          kindLabel: 'Absent (Unapproved)',
+          note: a?.note || 'Unapproved absence (no clock-in or approved leave)',
+        });
+      }
+    }
+  }
+
+  // Formal approved leaves falling in this month
+  const approvedEntriesByDate = new Map();
+  const mineApproved = (leaves || [])
+    .map((l) => normalizeLeaveRecord(l, uidStr))
+    .filter((l) => (!uidStr || l.uid === uidStr) && l.status === 'approved')
+    .sort((a, b) => a.start.localeCompare(b.start) || a.applied.localeCompare(b.applied));
+
+  for (const l of mineApproved) {
+    const dates = enumerateLeaveWorkingDates(l.start, l.end);
+    const kind = normalizeType(l.type);
+    const kindLabel = kind === 'sick' ? 'Sick Leave' : 'Casual Leave';
+    for (const d of dates) {
+      if (!d.startsWith(ym)) continue;
+      if (workedDates.has(d)) continue;
+      if (!approvedEntriesByDate.has(d)) {
+        approvedEntriesByDate.set(d, {
+          date: d,
+          sourceType: 'leave',
+          leaveId: l.id,
+          leaveType: l.type,
+          kindLabel,
+          note: l.reason ? `${kindLabel}: ${l.reason}` : `Approved ${kindLabel}`,
+        });
+      }
+    }
+  }
+
+  // Combine unique off dates: approved leave takes precedence over auto-absent for the same date
+  const combinedByDate = new Map(approvedEntriesByDate);
+  for (const [d, absItem] of absentEntriesByDate) {
+    if (workedDates.has(d) || combinedByDate.has(d)) continue;
+    combinedByDate.set(d, absItem);
+  }
+
+  const sortedDays = [...combinedByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+
+  let totalApprovedDays = 0;
+  let absentDaysCount = 0;
   let paidLeaveDays = 0;
   let unpaidLeaveDays = 0;
   let totalDeduction = 0;
 
-  const items = monthDays.map((d, idx) => {
-    const deductionAmount = d.isUnpaid ? dailyRate : 0;
-    if (d.isUnpaid) {
+  const items = sortedDays.map((entry, idx) => {
+    const monthLeaveNum = idx + 1;
+    const isUnpaid = monthLeaveNum > paidQuota;
+    const deductionAmount = isUnpaid ? dailyRate : 0;
+
+    if (entry.sourceType === 'leave') totalApprovedDays += 1;
+    else absentDaysCount += 1;
+
+    if (isUnpaid) {
       unpaidLeaveDays += 1;
       totalDeduction += deductionAmount;
     } else {
       paidLeaveDays += 1;
     }
 
-    const kindLabel = d.kind === 'sick' ? 'Sick Leave' : 'Casual Leave';
-    const noteText = d.reason
-      ? `${kindLabel}: ${d.reason}`
-      : `Approved ${kindLabel}`;
+    const statusLabel = isUnpaid
+      ? `${entry.sourceType === 'absent' ? 'Unpaid Absence' : 'Unpaid Leave'} (#${monthLeaveNum} in month — Full Day Cut)`
+      : `${entry.sourceType === 'absent' ? 'Paid Allowance' : 'Paid Leave'} (${monthLeaveNum} of ${paidQuota} · ₹0)`;
 
     return {
-      index: idx + 1,
-      leaveId: d.leaveId,
-      date: d.date,
-      leaveType: d.leaveType,
-      kindLabel,
-      monthLeaveNum: d.monthLeaveNum,
-      isUnpaid: d.isUnpaid,
-      note: noteText,
-      statusLabel: d.isUnpaid
-        ? `Unpaid Leave (#${d.monthLeaveNum} in month — Full Day Cut)`
-        : `Paid Leave (${d.monthLeaveNum} of ${PAID_LEAVES_PER_MONTH} · ₹0)`,
+      index: monthLeaveNum,
+      leaveId: entry.leaveId,
+      date: entry.date,
+      sourceType: entry.sourceType,
+      leaveType: entry.leaveType,
+      kindLabel: entry.kindLabel,
+      monthLeaveNum,
+      isUnpaid,
+      note: entry.note,
+      statusLabel,
       deductionAmount,
     };
   });
@@ -272,27 +412,34 @@ export function getEmployeeMonthlyLeaveBreakdown(leaves, userId, month, year, ba
     ym,
     basic,
     dailyRate,
-    paidQuota: PAID_LEAVES_PER_MONTH,
-    totalApprovedDays: monthDays.length,
+    paidQuota,
+    carryIn,
+    totalApprovedDays,
+    absentDaysCount,
+    totalOffDays: sortedDays.length,
     paidLeaveDays,
     unpaidLeaveDays,
-    freePaidUsed: Math.min(paidLeaveDays, PAID_LEAVES_PER_MONTH),
+    freePaidUsed: Math.min(paidLeaveDays, paidQuota),
     totalDeduction,
     items,
   };
 }
 
 /**
- * Current calendar-month leave balance (strictly 2 paid days/month, no carry-forward).
+ * Current calendar-month leave balance.
+ * - During 2026: strict 2 paid days / month (carryIn = 0).
+ * - Starting 2027: carry-forward enabled within the new calendar year.
  */
-export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, _joiningDate) {
+export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDateArg) {
   let userId = userIdOrJoining;
   let asOf = maybeAsOf instanceof Date ? maybeAsOf : new Date();
+  let joiningDate = joiningDateArg || null;
   if (
     typeof userIdOrJoining === 'string' &&
     /^\d{4}-\d{2}-\d{2}/.test(userIdOrJoining) &&
     !(maybeAsOf instanceof Date)
   ) {
+    joiningDate = userIdOrJoining;
     userId = '';
     asOf = new Date();
   }
@@ -303,11 +450,13 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, _joiningDat
 
   const uidStr = String(userId || '');
   const y = asOf.getFullYear();
-  const ym = `${y}-${String(asOf.getMonth() + 1).padStart(2, '0')}`;
+  const m = asOf.getMonth() + 1;
+  const ym = `${y}-${String(m).padStart(2, '0')}`;
   const yearPrefix = `${y}-`;
 
   const evalRes = evaluateUserLeaveAllocations(leaves, uidStr, {
     statuses: ['approved', 'pending'],
+    joiningDate,
   });
 
   let paidUsed = 0;
@@ -320,6 +469,7 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, _joiningDat
   let sickPending = 0;
   let thisMonthPaidUsed = 0;
   let thisMonthUnpaidUsed = 0;
+  let paidBeforeMonthInYear = 0;
 
   for (const [, alloc] of evalRes.byLeaveId) {
     for (const d of alloc.dayItems) {
@@ -338,29 +488,47 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, _joiningDat
       if (d.ym === ym) {
         if (d.isUnpaid) thisMonthUnpaidUsed += 1;
         else thisMonthPaidUsed += 1;
+      } else if (d.ym < ym && !d.isUnpaid) {
+        paidBeforeMonthInYear += 1;
       }
     }
   }
 
   const casualRemaining = Math.max(0, CASUAL_ANNUAL - casualUsed - casualPending);
   const sickRemaining = Math.max(0, SICK_ANNUAL - sickUsed - sickPending);
-  const thisMonthPool = PAID_LEAVES_PER_MONTH;
+
+  let carryIn = 0;
+  let thisMonthPool = PAID_LEAVES_PER_MONTH;
+  let monthsAccrued = 1;
+  let accrued = PAID_LEAVES_PER_MONTH;
+
+  if (hasCarryForwardForYear(y)) {
+    monthsAccrued = monthsElapsedInCarryYear(y, m, joiningDate);
+    accrued = Math.min(monthsAccrued * PAID_LEAVES_PER_MONTH, ANNUAL_TOTAL);
+    const monthsBefore = Math.max(0, monthsAccrued - 1);
+    const accruedBefore = Math.min(monthsBefore * PAID_LEAVES_PER_MONTH, ANNUAL_TOTAL);
+    carryIn = Math.max(0, accruedBefore - paidBeforeMonthInYear);
+    thisMonthPool = Math.min(PAID_LEAVES_PER_MONTH + carryIn, Math.max(0, ANNUAL_TOTAL - paidBeforeMonthInYear));
+  }
+
   const availableInMonth = Math.max(0, thisMonthPool - thisMonthPaidUsed);
   const available = Math.min(availableInMonth, casualRemaining + sickRemaining);
 
   return {
     paidPerMonth: PAID_LEAVES_PER_MONTH,
+    carryForwardEnabled: hasCarryForwardForYear(y),
+    carryForwardStartYear: CARRY_FORWARD_START_YEAR,
     casualAnnual: CASUAL_ANNUAL,
     sickAnnual: SICK_ANNUAL,
     annualTotal: ANNUAL_TOTAL,
-    monthsAccrued: 1,
-    accrued: thisMonthPool,
+    monthsAccrued,
+    accrued,
     paidUsed,
     unpaidUsed,
     pendingPaid,
     pendingUnpaid,
     available,
-    carryIn: 0,
+    carryIn,
     thisMonthPool,
     thisMonthPaidUsed,
     thisMonthUnpaidUsed,
