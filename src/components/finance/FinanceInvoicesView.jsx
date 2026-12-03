@@ -20,6 +20,10 @@ import {
 } from '@/lib/client-invoice-rules';
 import { getCompanyProcesses, getProcessPayoutAmount } from '@/lib/company-process-payouts';
 import {
+  buildInvoiceFormDraftFromWeeklyCandidates,
+  getClientSelectOptions,
+} from '@/lib/weekly-to-invoice';
+import {
   Download,
   Plus,
   Search,
@@ -61,7 +65,7 @@ export function normalizeClientName(rawName) {
   if (lower.startsWith('ison') || lower.includes('ison xperiences')) {
     return 'ISON XPERIENCES INDIA PRIVATE LIMITED';
   }
-  if (lower.includes('five splash') || lower.includes('fivesplash') || lower.includes('fives digital') || lower.includes('fivesdigital')) {
+  if (lower.includes('five splash') || lower.includes('fivesplash') || lower.includes('fives digital') || lower.includes('fivesdigital') || lower.includes('five s digital')) {
     return 'Five Splash Infotech Pvt. Ltd- Bangalore';
   }
   if (lower.includes('altruist') && (lower.includes('gb') || lower.includes('garvebhavi') || lower.includes('begur'))) {
@@ -408,7 +412,7 @@ export function getClientTemplate(clientName = '', templateType = '') {
     return templateType;
   }
   const c = String(clientName || '').toLowerCase();
-  if (c.includes('five splash') || c.includes('fivesplash')) return 'FIVE_SPLASH';
+  if (c.includes('five splash') || c.includes('fivesplash') || c.includes('five s digital') || c.includes('fives digital') || c.includes('fivesdigital')) return 'FIVE_SPLASH';
   if (c.includes('altruist') && (c.includes('gb') || c.includes('garvebhavi') || c.includes('begur'))) return 'ALTRUIST_GB';
   if (c.includes('altruist')) return 'ALTRUIST';
   if (c.includes('one point one') || c.includes('1point1') || c.includes('onepointone')) return 'ONE_POINT_ONE';
@@ -2725,6 +2729,32 @@ export function FinanceInvoicesView() {
   // Backward compatibility alias
   const loadIsonSampleToEditingInvoice = () => loadPresetToInvoice('GST_INV_1', true);
 
+  // Action: Open Generate Invoice modal pre-populated from Weekly Update candidate(s) (unsaved draft)
+  const handleRaiseFromWeeklyCandidates = (selectedCandidates = []) => {
+    const draft = buildInvoiceFormDraftFromWeeklyCandidates(selectedCandidates, {
+      nextInvoiceNo: `INV-${String(invoices.length + 1).padStart(3, '0')}`,
+      availableClientOptions,
+      clientConfigs: CLIENT_CONFIGS,
+      normalizeClientName,
+      getClientTemplate,
+      getCompanyProcesses,
+      getProcessPayoutAmount,
+      numberToWordsINR,
+      signatureImage:
+        invoiceForm.signatureImage ||
+        (typeof window !== 'undefined' && localStorage.getItem('cegs_signature_stamp')) ||
+        DEFAULT_SIGNATURE_STAMP,
+    });
+    if (!draft) return;
+
+    setInvoiceForm((prev) => ({
+      ...prev,
+      ...draft,
+    }));
+    handleTabChange('payments_invoices');
+    setShowGenerateInvoiceModal(true);
+  };
+
   // Helper: Update a single candidate seat item in New Invoice Form
   const updateInvoiceFormItem = (idx, field, val) => {
     const newItems = [...(invoiceForm.items || [])];
@@ -3753,7 +3783,7 @@ export function FinanceInvoicesView() {
       {activeFinanceTab === 'weekly_update' && (
         <WeeklyUpdateSection
           onNavigateToRaised={() => handleTabChange('payments_invoices')}
-          onMoveCandidatesToRaised={() => handleTabChange('payments_invoices')}
+          onMoveCandidatesToRaised={handleRaiseFromWeeklyCandidates}
           onCountChange={setWeeklyCount}
         />
       )}
@@ -5254,15 +5284,20 @@ export function FinanceInvoicesView() {
                         background: '#FFFFFF',
                       }}
                     >
-                      {availableClientOptions.length === 0 ? (
-                        <option value="">No clients configured</option>
-                      ) : (
-                        availableClientOptions.map((c) => (
+                      {(() => {
+                        const dropdownClients = getClientSelectOptions(
+                          editingInvoice.client,
+                          availableClientOptions
+                        );
+                        if (dropdownClients.length === 0) {
+                          return <option value="">No clients configured</option>;
+                        }
+                        return dropdownClients.map((c) => (
                           <option key={c} value={c}>
                             {c}
                           </option>
-                        ))
-                      )}
+                        ));
+                      })()}
                     </select>
                   </div>
 
@@ -5983,15 +6018,20 @@ export function FinanceInvoicesView() {
                         background: '#FFF',
                       }}
                     >
-                      {availableClientOptions.length === 0 ? (
-                        <option value="">No clients configured</option>
-                      ) : (
-                        availableClientOptions.map((c) => (
+                      {(() => {
+                        const dropdownClients = getClientSelectOptions(
+                          invoiceForm.client,
+                          availableClientOptions
+                        );
+                        if (dropdownClients.length === 0) {
+                          return <option value="">No clients configured</option>;
+                        }
+                        return dropdownClients.map((c) => (
                           <option key={c} value={c}>
                             {c}
                           </option>
-                        ))
-                      )}
+                        ));
+                      })()}
                     </select>
                   </div>
 

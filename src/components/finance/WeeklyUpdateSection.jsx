@@ -9,7 +9,6 @@ import {
   CheckCircle,
   Building,
   X,
-  Info,
   RefreshCw,
   Trash2,
   RotateCcw,
@@ -30,6 +29,10 @@ import {
 } from '@/lib/company-process-payouts';
 import { addDaysIso } from '@/lib/campaign-weeks';
 import { formatSheetDateDisplay } from '@/lib/candidate-dates';
+import {
+  normalizeFinanceClientName,
+  validateWeeklyCandidatesForInvoice,
+} from '@/lib/weekly-to-invoice';
 
 function todayDayMonth() {
   const d = new Date();
@@ -190,7 +193,6 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showMoveModal, setShowMoveModal] = useState(false);
   const [showPocDrawer, setShowPocDrawer] = useState(false);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState([]);
 
@@ -452,31 +454,33 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
     }
   };
 
-  // Move Candidates to Bill Raised
-  const handleConfirmMoveToRaised = () => {
-    const selected = candidates.filter((c) => selectedCandidateIds.includes(c.id));
-    if (!selected.length) return;
-
-    const inactive = selected.filter((c) => c.empStatus !== 'ACTIVE');
-    if (inactive.length > 0) {
-      return alert(`${inactive.length} candidate(s) are INACTIVE / DROPPED in Joiner Sheet and cannot be billed.`);
+  // Open Generate Invoice draft directly with validated same-company candidate(s)
+  const handleRaiseCandidates = (targetCandidates, clearSelection = true) => {
+    const check = validateWeeklyCandidatesForInvoice(targetCandidates, {
+      normalizeClientName: normalizeFinanceClientName,
+    });
+    if (!check.ok) {
+      alert(check.error);
+      return;
     }
 
-    const missingId = selected.filter((c) => !c.empId || c.empId === 'Pending');
-    if (missingId.length > 0) {
+    if (check.needsConfirmEmpId) {
       const confirmProceed = window.confirm(
-        `${missingId.length} candidate(s) do not have an Employee ID yet. Proceed to Payments & Invoices anyway?`
+        `${check.missingEmpIdCount} candidate(s) do not have an Employee ID yet. Open Generate Invoice form anyway?`
       );
       if (!confirmProceed) return;
     }
 
     if (onMoveCandidatesToRaised) {
-      onMoveCandidatesToRaised(selected);
+      onMoveCandidatesToRaised(check.candidates);
     }
 
-    setShowMoveModal(false);
-    setSelectedCandidateIds([]);
-    triggerToast(`Moved ${selected.length} active candidate(s) to Payments & Invoices!`);
+    if (clearSelection) {
+      setSelectedCandidateIds([]);
+    }
+    triggerToast(
+      `Loaded ${check.candidates.length} ${check.normalizedClient} candidate(s) into Generate Invoice draft.`
+    );
   };
 
   return (
@@ -705,10 +709,16 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
             <span>+ Add Candidate</span>
           </button>
 
-          {/* MOVE TO BILL RAISED (ACTIVE WHEN CANDIDATES SELECTED) */}
+          {/* RAISE BILL (ACTIVE WHEN CANDIDATES SELECTED) */}
           {selectedCandidateIds.length > 0 && (
             <button
-              onClick={() => setShowMoveModal(true)}
+              type="button"
+              onClick={() =>
+                handleRaiseCandidates(
+                  candidates.filter((c) => selectedCandidateIds.includes(c.id)),
+                  true
+                )
+              }
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -716,15 +726,15 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                 padding: '8px 16px',
                 borderRadius: 12,
                 border: 'none',
-                background: '#4F46E5',
+                background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
                 color: '#FFFFFF',
                 fontSize: 12.5,
-                fontWeight: 700,
+                fontWeight: 800,
                 cursor: 'pointer',
-                boxShadow: '0 2px 10px rgba(79, 70, 229, 0.3)',
+                boxShadow: '0 2px 10px rgba(245, 158, 11, 0.35)',
               }}
             >
-              <span>Move to Bill Raised ({selectedCandidateIds.length})</span>
+              <span>Raise Bill ({selectedCandidateIds.length})</span>
               <ArrowRight size={14} />
             </button>
           )}
@@ -1033,6 +1043,81 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
         </div>
       )}
 
+      {/* SELECTED CANDIDATES ACTION STRIP ABOVE TABLE */}
+      {selectedCandidateIds.length > 0 && viewMode === 'candidates' && (() => {
+        const selectedRows = candidates.filter((c) => selectedCandidateIds.includes(c.id));
+        const selectedBiTotal = selectedRows.reduce((s, c) => s + (Number(c.bi) || 0), 0);
+        const companySet = Array.from(
+          new Set(selectedRows.map((c) => normalizeFinanceClientName(c.client || c.rawCompany || '') || c.client).filter(Boolean))
+        );
+        const mixedCompanies = companySet.length > 1;
+        return (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              padding: '10px 16px',
+              borderRadius: 14,
+              background: mixedCompanies ? '#FEF2F2' : '#FFFBEB',
+              border: `1.5px solid ${mixedCompanies ? '#FECACA' : '#FDE68A'}`,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5 }}>
+              <span style={{ fontWeight: 800, color: mixedCompanies ? '#991B1B' : '#92400E' }}>
+                {selectedRows.length} {selectedRows.length === 1 ? 'candidate' : 'candidates'} selected
+              </span>
+              <span style={{ color: '#64748B', fontWeight: 600 }}>
+                {mixedCompanies
+                  ? `Mixed companies: ${companySet.join(', ')} (select one company per invoice)`
+                  : `Company: ${companySet[0] || '—'} · Est. Gross (BI): ${inr(selectedBiTotal)}`}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setSelectedCandidateIds([])}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 10,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#475569',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRaiseCandidates(selectedRows, true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 16px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(245, 158, 11, 0.35)',
+                }}
+              >
+                <span>Raise Bill ({selectedRows.length})</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* DATA TABLE CONTAINER */}
       <div
         style={{
@@ -1050,22 +1135,32 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
               <thead>
                 <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
                   <th style={{ padding: '12px 14px', width: 40 }}>
-                    <input
-                      type="checkbox"
-                      checked={
-                        pagedItems.length > 0 &&
-                        pagedItems.every((item) => selectedCandidateIds.includes(item.id))
-                      }
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          const pageIds = pagedItems.filter((item) => item.empStatus === 'ACTIVE').map((item) => item.id);
-                          setSelectedCandidateIds((prev) => Array.from(new Set([...prev, ...pageIds])));
-                        } else {
-                          const pageIds = pagedItems.map((item) => item.id);
-                          setSelectedCandidateIds((prev) => prev.filter((id) => !pageIds.includes(id)));
-                        }
-                      }}
-                    />
+                    {(() => {
+                      const selectablePageItems = pagedItems.filter(
+                        (item) =>
+                          item.empStatus === 'ACTIVE' &&
+                          item.billingStatus !== 'Moved to Bill Raised' &&
+                          item.billingStatus !== 'Dropped / Inactive'
+                      );
+                      return (
+                        <input
+                          type="checkbox"
+                          disabled={selectablePageItems.length === 0}
+                          checked={
+                            selectablePageItems.length > 0 &&
+                            selectablePageItems.every((item) => selectedCandidateIds.includes(item.id))
+                          }
+                          onChange={(e) => {
+                            const pageIds = selectablePageItems.map((item) => item.id);
+                            if (e.target.checked) {
+                              setSelectedCandidateIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+                            } else {
+                              setSelectedCandidateIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+                            }
+                          }}
+                        />
+                      );
+                    })()}
                   </th>
                   <th style={{ padding: '12px 14px' }}>SL NO</th>
                   <th style={{ padding: '12px 14px' }}>CANDIDATE NAME</th>
@@ -1237,10 +1332,8 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                               <span style={{ fontSize: 11, color: '#DC2626', fontWeight: 700 }}>Dropped</span>
                             ) : (
                               <button
-                                onClick={() => {
-                                  setSelectedCandidateIds([cand.id]);
-                                  setShowMoveModal(true);
-                                }}
+                                type="button"
+                                onClick={() => handleRaiseCandidates([cand], false)}
                                 style={{
                                   padding: '4px 10px',
                                   borderRadius: 8,
@@ -1251,6 +1344,7 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                                   fontWeight: 700,
                                   cursor: 'pointer',
                                 }}
+                                title="Open Generate Invoice form with this candidate pre-filled"
                               >
                                 Raise
                               </button>
@@ -1881,152 +1975,6 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: MOVE TO BILL RAISED (Section 4 Rule: Audited move with validation) */}
-      {showMoveModal && (
-        <div
-          className="modal-backdrop-safe"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.65)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999,
-            padding: 20,
-          }}
-        >
-          <div
-            className="modal-scroll-card"
-            style={{
-              background: '#FFFFFF',
-              borderRadius: 20,
-              width: '100%',
-              maxWidth: 550,
-              boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                padding: '16px 20px',
-                borderBottom: '1px solid #E2E8F0',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                background: '#F8FAFC',
-              }}
-            >
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
-                Move Candidate(s) to Bill Raised (B)
-              </h3>
-              <button
-                onClick={() => setShowMoveModal(false)}
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748B' }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div style={{ padding: 20 }}>
-              <div
-                style={{
-                  background: '#EEF2FF',
-                  border: '1px solid #C7D2FE',
-                  borderRadius: 12,
-                  padding: 14,
-                  fontSize: 13,
-                  color: '#3730A3',
-                  marginBottom: 16,
-                  display: 'flex',
-                  gap: 10,
-                }}
-              >
-                <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  <strong>Business Rule Check:</strong> Only candidates with confirmed <strong>ACTIVE</strong> status
-                  and allocated <strong>Employee IDs</strong> can be moved to an issued invoice. Candidates moved here will
-                  automatically reflect in <strong>Bill Raised (B)</strong> without duplication.
-                </div>
-              </div>
-
-              <p style={{ fontSize: 13.5, color: '#334155', margin: '0 0 12px' }}>
-                You have selected <strong>{selectedCandidateIds.length} candidate(s)</strong> to raise:
-              </p>
-
-              <div
-                style={{
-                  maxHeight: 180,
-                  overflowY: 'auto',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: 10,
-                  padding: 10,
-                  background: '#F8FAFC',
-                  fontSize: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                }}
-              >
-                {candidates
-                  .filter((c) => selectedCandidateIds.includes(c.id))
-                  .map((c) => (
-                    <div
-                      key={c.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        padding: '4px 6px',
-                        background: '#FFFFFF',
-                        borderRadius: 6,
-                        border: '1px solid #E2E8F0',
-                      }}
-                    >
-                      <span style={{ fontWeight: 700, color: '#0F172A' }}>{c.candidateName}</span>
-                      <span style={{ color: '#64748B' }}>Emp ID: {c.empId || 'NA'}</span>
-                      <span style={{ fontWeight: 700, color: '#0D9488' }}>{inr(c.bi)}</span>
-                    </div>
-                  ))}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
-                <button
-                  onClick={() => setShowMoveModal(false)}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: 10,
-                    border: '1px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    color: '#475569',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleConfirmMoveToRaised}
-                  style={{
-                    padding: '8px 20px',
-                    borderRadius: 10,
-                    border: 'none',
-                    background: '#4F46E5',
-                    color: '#FFFFFF',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 10px rgba(79, 70, 229, 0.3)',
-                  }}
-                >
-                  Confirm &amp; Move to Bill Raised
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
