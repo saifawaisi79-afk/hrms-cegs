@@ -361,13 +361,32 @@ export function buildLiveWeeklyTracker({
     .sort((a, b) => (b.deletedAt || '').localeCompare(a.deletedAt || '') || a.candidateName.localeCompare(b.candidateName))
     .map((c, idx) => ({ ...c, slNo: idx + 1 }));
 
-  // Sort candidates newest joining date descending
+  // Sort candidates by nearest billing date first:
+  // 1) Today & upcoming billing dates ascending (nearest upcoming date at the top)
+  // 2) Past billing dates descending (most recent past date next)
+  // 3) Missing billing dates last; within the same date keep ACTIVE & unbilled ahead of Dropped/Moved
   liveCandidates.sort((a, b) => {
+    const aBill = a.billingIso || '';
+    const bBill = b.billingIso || '';
+    const groupOf = (iso) => {
+      if (!iso) return 2;
+      return iso >= todayIso ? 0 : 1;
+    };
+    const ag = groupOf(aBill);
+    const bg = groupOf(bBill);
+    if (ag !== bg) return ag - bg;
+    if (aBill && bBill && aBill !== bBill) {
+      return ag === 0 ? aBill.localeCompare(bBill) : bBill.localeCompare(aBill);
+    }
+    const aAct = a.empStatus === 'ACTIVE' ? 0 : 1;
+    const bAct = b.empStatus === 'ACTIVE' ? 0 : 1;
+    if (aAct !== bAct) return aAct - bAct;
+    const aMoved = a.billingStatus === 'Moved to Bill Raised' ? 1 : 0;
+    const bMoved = b.billingStatus === 'Moved to Bill Raised' ? 1 : 0;
+    if (aMoved !== bMoved) return aMoved - bMoved;
     if (a.joiningIso && b.joiningIso && a.joiningIso !== b.joiningIso) {
       return b.joiningIso.localeCompare(a.joiningIso);
     }
-    if (a.joiningIso && !b.joiningIso) return -1;
-    if (!a.joiningIso && b.joiningIso) return 1;
     return a.candidateName.localeCompare(b.candidateName);
   });
 

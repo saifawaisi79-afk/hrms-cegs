@@ -254,7 +254,7 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
 
   const filterParams = { searchQuery, selectedClient, selectedStatus, selectedMonth };
 
-  // Filtered Candidates (live, newest joining date first)
+  // Filtered Candidates (live, nearest billing date first)
   const filteredCandidates = useMemo(
     () => filterWeeklyCandidates(candidates, filterParams),
     [candidates, searchQuery, selectedClient, selectedStatus, selectedMonth]
