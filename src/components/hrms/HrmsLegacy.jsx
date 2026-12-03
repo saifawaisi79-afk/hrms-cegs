@@ -86,6 +86,10 @@ import {
   matchesSheetDate,
 } from '@/lib/candidate-dates';
 import { formatInOfficeTz } from '@/lib/ist-time';
+import {
+  downloadPayrollExcel,
+  formatPayrollFilename,
+} from '@/lib/payroll-export';
 
 /* ==========================================================================================
  GLOBAL API ENDPOINT CONFIGURATION — Next.js App Router API Routes
@@ -5692,6 +5696,27 @@ export function PayrollPage({ db, save, user, setView }) {
   const [payrollTab, setPayrollTab] = useState(canViewAllStaff ? 'all' : 'mine'); // 'all' | 'mine'
   const [search, setSearch] = useState('');
   const [holdingUid, setHoldingUid] = useState(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState(null);
+  const exportMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return undefined;
+    const onDocMouseDown = (e) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   useEffect(() => {
     if (!canViewAllStaff && payrollTab !== 'mine') {
@@ -5993,6 +6018,64 @@ export function PayrollPage({ db, save, user, setView }) {
   const displayHalfDays = myCurrentRec?.halfDaysCut ?? liveMine.halfDaysCut;
   const displayUnpaidLeaves = myCurrentRec?.unpaidLeaveDays ?? liveMine.unpaidLeaveDays;
 
+  const handleExportExcel = () => {
+    setExportMenuOpen(false);
+    if (exportingFormat) return;
+    setExportingFormat('xlsx');
+    try {
+      downloadPayrollExcel(filteredList, db.users || [], {
+        month: selectedMonthNum,
+        year: selectedYearNum,
+        search,
+      });
+    } catch (err) {
+      console.error('Payroll Excel export error:', err);
+      alert('Could not generate Excel export. Please try again.');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    setExportMenuOpen(false);
+    if (exportingFormat) return;
+    setExportingFormat('pdf');
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('cegs_token') : '';
+      const res = await fetch(`${GLOBAL_API_BASE}/payroll/export-pdf`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          month: selectedMonthNum,
+          year: selectedYearNum,
+          search: search || '',
+          userIds: filteredList.map((r) => String(r.uid || r.user_id || '')).filter(Boolean),
+        }),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `Server responded with status ${res.status}`);
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = formatPayrollFilename(selectedMonthNum, selectedYearNum, 'pdf');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Payroll PDF export error:', err);
+      alert(err?.message || 'Could not generate Payroll PDF. Please try again.');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   return (
     <div className="anim-fadeup">
       <PageHdr
@@ -6002,12 +6085,119 @@ export function PayrollPage({ db, save, user, setView }) {
           : `View and download your personal monthly compensation, breach & unpaid leave/absence deductions, and payslips.`
         }
       >
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <select className="form-input" style={{ width: 130 }} value={month} onChange={e => setMonth(Number(e.target.value))}>
             {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => (
               <option key={i} value={i + 1}>{m}</option>
             ))}
           </select>
+          {canViewAllStaff && payrollTab === 'all' && (
+            <div ref={exportMenuRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="btn"
+                disabled={exportingFormat !== null || filteredList.length === 0}
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  border: '1px solid #CBD5E1',
+                  fontWeight: 800,
+                  boxShadow: '0 2px 6px rgba(15,23,42,0.06)',
+                  opacity: exportingFormat !== null || filteredList.length === 0 ? 0.6 : 1,
+                  cursor: exportingFormat !== null || filteredList.length === 0 ? 'not-allowed' : 'pointer',
+                }}
+                title="Export staff payroll records with bank details (Excel or PDF)"
+              >
+                <Download size={14} />
+                <span>
+                  {exportingFormat === 'pdf'
+                    ? 'Exporting PDF...'
+                    : exportingFormat === 'xlsx'
+                    ? 'Exporting Excel...'
+                    : 'Export'}
+                </span>
+                <ChevronDown size={13} />
+              </button>
+              {exportMenuOpen && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: 'calc(100% + 6px)',
+                    zIndex: 40,
+                    minWidth: 235,
+                    background: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: 14,
+                    boxShadow: '0 14px 32px rgba(15,23,42,0.14)',
+                    padding: 6,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleExportExcel}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      width: '100%',
+                      padding: '9px 11px',
+                      border: 'none',
+                      borderRadius: 10,
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      color: '#0F172A',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#ECFDF5'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  >
+                    <span style={{ width: 28, height: 28, borderRadius: 8, background: '#D1FAE5', color: '#059669', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Download size={14} />
+                    </span>
+                    <span>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#065F46' }}>Export Excel (.xlsx)</div>
+                      <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>Payroll &amp; bank details register</div>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportPdf}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      width: '100%',
+                      padding: '9px 11px',
+                      border: 'none',
+                      borderRadius: 10,
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      color: '#0F172A',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#EFF6FF'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  >
+                    <span style={{ width: 28, height: 28, borderRadius: 8, background: '#DBEAFE', color: '#1D4ED8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <FileText size={14} />
+                    </span>
+                    <span>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E3A8A' }}>Export PDF (.pdf)</div>
+                      <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>Printable bank &amp; payout sheet</div>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {canRunPayroll && (
             <button className="btn btn-amber" onClick={runPayroll}> Run Payroll</button>
           )}
