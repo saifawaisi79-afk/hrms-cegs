@@ -13,7 +13,7 @@ import Candidate from '@/lib/models/Candidate';
 import Leave from '@/lib/models/Leave';
 import { candidateDateMongoQuery, normalizeCandidateDate } from '@/lib/candidate-dates';
 import { employeeNamesMatch } from '@/lib/recruiter-names';
-import { computeRecruiterDayPerformance } from '@/lib/recruiter-targets';
+import { computeRecruiterDayPerformance, isSubjectToRecruitment40Clause } from '@/lib/recruiter-targets';
 import { formatInOfficeTz, istIsoDate } from '@/lib/ist-time';
 import {
   WARNINGS_PER_HALF_DAY,
@@ -126,7 +126,7 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
 
   const rows = await AttendanceWarning.find({ user_id: userId, month, year }).lean();
   const mapped = rows.map((w) => ({ ...w, uid: w.user_id.toString() }));
-  
+
   // Per-mistake count
   const lateClockIns = mapped.filter((w) => w.type === 'late_clock_in').length;
   const lateLunches = mapped.filter((w) => w.type === 'late_lunch_return').length;
@@ -134,9 +134,9 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
   const below40s = mapped.filter((w) => w.type === 'below_40_percent' || w.type === 'performance_below_40' || w.type === 'clause40').length;
 
   const halfDaysCut = halfDaysFromMistakeCount(lateClockIns) +
-                      halfDaysFromMistakeCount(lateLunches) +
-                      halfDaysFromMistakeCount(earlyLogouts) +
-                      halfDaysFromMistakeCount(below40s);
+    halfDaysFromMistakeCount(lateLunches) +
+    halfDaysFromMistakeCount(earlyLogouts) +
+    halfDaysFromMistakeCount(below40s);
 
   const dailyRate = basic > 0 ? (basic / 30) : 0;
   const halfDayRate = Math.round(dailyRate / 2);
@@ -283,6 +283,9 @@ export async function evaluateBelow40ForUserDate(userId, isoDate, options = {}) 
   if (!user || !['active', 'on_leave'].includes(String(user.status || 'active'))) {
     return { valid: false, reason: 'inactive_user' };
   }
+  if (!isSubjectToRecruitment40Clause(user)) {
+    return { valid: false, reason: 'exempt_role' };
+  }
 
   const att = await Attendance.findOne({ user_id: userId, date: isoDate }).select('status source check_out_time early_logout_allowed clause40_waived visit_status company_visit_out_time visit_logs').lean();
   if (!att || att.status === 'absent') return { valid: false, reason: 'no_attendance' };
@@ -294,7 +297,7 @@ export async function evaluateBelow40ForUserDate(userId, isoDate, options = {}) 
       const ids = JSON.parse(setting.value).map(String);
       if (ids.includes('ALL') || ids.includes(String(userId))) return { valid: false, reason: 'waived_setting' };
     }
-  } catch {}
+  } catch { }
 
   const approvedLeave = await Leave.findOne({
     user_id: userId,
@@ -415,7 +418,7 @@ export async function persistAttendanceWarning({ userId, type, note, date }) {
         }
       }
     }
-  } catch {}
+  } catch { }
 
   if (waivedByPermission) {
     const { lateCount, earlyCount, totalCount } = await countSavedMonthlyWarnings(userId, month, year);
@@ -541,7 +544,7 @@ export async function persistAttendanceWarning({ userId, type, note, date }) {
 
 export async function processMonthlyPayroll(month, year) {
   const employees = await User.find({ status: { $in: ['active', 'on_leave'] } })
-    .select('_id basic_salary allowances')
+    .select('_id name role designation status basic_salary allowances')
     .lean();
   const existingSlips = await Payroll.find({ month, year }).select('user_id status').lean();
   const heldUserIds = new Set(
@@ -553,6 +556,9 @@ export async function processMonthlyPayroll(month, year) {
   const processedDate = new Date().toISOString().split('T')[0];
 
   for (const emp of employees) {
+    if (isSubjectToRecruitment40Clause(emp)) {
+      await reconcileUserMonthBelow40Warnings(emp._id, month, year);
+    }
     const basic = Number(emp.basic_salary) || 0;
     const allowances = Math.max(0, Number(emp.allowances) || 0);
     const monthStr = String(month).padStart(2, '0');
@@ -619,6 +625,45 @@ export async function processMonthlyPayroll(month, year) {
     processed_count: count,
     slips: validSlips.map(flattenPayrollSlip),
   };
+}
+
+export async function reconcileUserMonthBelow40Warnings(userId, month, year) {
+  const numMonth = parseInt(String(month), 10);
+  const numYear = parseInt(String(year), 10);
+  if (!userId || !numMonth || !numYear) return { evaluated: 0 };
+
+  const user = await User.findById(userId).select('name role designation status').lean();
+  if (!user || !isSubjectToRecruitment40Clause(user)) return { evaluated: 0 };
+
+  const nowIst = formatInOfficeTz(new Date());
+  const monthStr = String(numMonth).padStart(2, '0');
+  const startStr = `${numYear}-${monthStr}-01`;
+  const endStr = `${numYear}-${monthStr}-31`;
+
+  const workedAttendances = await Attendance.find({
+    user_id: userId,
+    date: { $gte: startStr, $lte: endStr },
+    status: { $in: ['present', 'late', 'half_day'] },
+  })
+    .select('date source check_in_time check_out_time clause40_waived visit_status company_visit_out_time visit_logs')
+    .lean();
+
+  let evaluated = 0;
+  for (const att of workedAttendances) {
+    const dStr = String(att.date || '').slice(0, 10);
+    if (!dStr || dStr > nowIst.date) continue;
+    if (String(att.source || 'clock') === 'sheet' && !att.check_in_time) continue;
+    if (hasCompanyVisitOnRecord(att) || att.clause40_waived) continue;
+    if (dStr === nowIst.date && !att.check_out_time && nowIst.hour < 19) continue;
+
+    await persistAttendanceWarning({
+      userId,
+      type: 'below_40_percent',
+      date: dStr,
+    });
+    evaluated++;
+  }
+  return { evaluated };
 }
 
 export { monthYearFromDate, WARNINGS_PER_HALF_DAY };

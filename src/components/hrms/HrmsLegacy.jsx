@@ -23,11 +23,13 @@ import { formatDateDMY } from '@/lib/date-format';
 import { employeeNamesMatch } from '@/lib/recruiter-names';
 import {
   isFinanceUserOrEmployee,
+  isSubjectToRecruitment40Clause,
   getRecruitmentTargets,
   isConnectedCall,
   candidateMatchesTask,
+  computeRecruiterDayPerformance,
 } from '@/lib/recruiter-targets';
-export { isFinanceUserOrEmployee, getRecruitmentTargets };
+export { isFinanceUserOrEmployee, isSubjectToRecruitment40Clause, getRecruitmentTargets };
 import { WalkinsSelectionsSection } from '@/components/recruitment/WalkinsSelectionsSection';
 import { JoinerSheetSection } from '@/components/recruitment/JoinerSheetSection';
 import { CompanyManagerModal } from '@/components/recruitment/CompanyManagerModal';
@@ -90,6 +92,12 @@ import {
   downloadPayrollExcel,
   formatPayrollFilename,
 } from '@/lib/payroll-export';
+import {
+  formatUserStatusLabel,
+  isApprovedLeaveCoveringDate,
+  isWorkedAttendanceForDay,
+  resolveEffectiveUserStatus,
+} from '@/lib/user-status';
 
 /* ==========================================================================================
  GLOBAL API ENDPOINT CONFIGURATION — Next.js App Router API Routes
@@ -1985,10 +1993,29 @@ export function DashboardPage({ db, save, user, setView, setQuickViewUser, setCh
  const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'there';
  const designation = user.title || user.designation || '';
  const employeeId = user.employee_id || '';
- const statusRaw = String(user.status || '').trim();
- const statusLabel = statusRaw
-  ? statusRaw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  : '';
+ const todayIsoForStatus = formatInOfficeTz().date;
+ const liveDashboardUser = (db.users || []).find(
+   (u) => String(u.id || u._id) === String(user.id)
+ );
+ const isPresentTodayForStatus = (db.attendance || []).some(
+   (a) =>
+     String(a.uid || a.user_id) === String(user.id) &&
+     String(a.date || '').slice(0, 10) === todayIsoForStatus &&
+     isWorkedAttendanceForDay(a)
+ );
+ const hasApprovedLeaveTodayForStatus = (db.leaves || []).some(
+   (l) =>
+     String(l.uid || l.user_id) === String(user.id) &&
+     isApprovedLeaveCoveringDate(l, todayIsoForStatus)
+ );
+ const statusRaw = resolveEffectiveUserStatus(
+   liveDashboardUser?.status || user.status || 'active',
+   {
+     isPresentToday: isPresentTodayForStatus,
+     hasApprovedLeaveToday: hasApprovedLeaveTodayForStatus,
+   }
+ );
+ const statusLabel = formatUserStatusLabel(statusRaw);
  const phoneDisplay = user.phone || user.contact || '';
 
  // Developer Quick View Modal State
@@ -4703,33 +4730,32 @@ export function AttendancePage({ db, save, user }) {
 
   const parseClockInDate = (rec) => {
     if (!rec?.date || !rec?.in) return null;
-    const [y, mo, d] = String(rec.date).split('-').map(Number);
-    const parts = String(rec.in).split(':').map(Number);
-    const h = parts[0] || 0;
-    const m = parts[1] || 0;
-    const s = parts[2] || 0;
-    const start = new Date(y, (mo || 1) - 1, d || 1, h, m, s, 0);
+    const isoDate = String(rec.date).slice(0, 10);
+    const parts = String(rec.in).split(':').map((p) => parseInt(p, 10) || 0);
+    const h = String(parts[0] || 0).padStart(2, '0');
+    const m = String(parts[1] || 0).padStart(2, '0');
+    const s = String(parts[2] || 0).padStart(2, '0');
+    const start = new Date(`${isoDate}T${h}:${m}:${s}+05:30`);
     return Number.isNaN(start.getTime()) ? null : start;
-  };
-
-  const getDayEndBoundary = (recDate) => {
-    const [y, mo, d] = String(recDate || today).split('-').map(Number);
-    return new Date(y, (mo || 1) - 1, d || 1, 18, 30, 0, 0);
   };
 
   const calcElapsedSecs = (rec) => {
     const start = parseClockInDate(rec);
     if (!start) return 0;
-    const dayEnd = getDayEndBoundary(rec.date);
-    const now = new Date();
-    const end = now.getTime() < dayEnd.getTime() ? now : dayEnd;
+    const isoDate = String(rec.date || today).slice(0, 10);
     if (rec.out) {
-      const [oh, om] = String(rec.out).split(':').map(Number);
-      const [y, mo, d] = String(rec.date).split('-').map(Number);
-      const outDt = new Date(y, (mo || 1) - 1, d || 1, oh || 0, om || 0, 0, 0);
-      return Math.max(0, Math.floor((Math.min(outDt.getTime(), dayEnd.getTime()) - start.getTime()) / 1000));
+      const outParts = String(rec.out).split(':').map((p) => parseInt(p, 10) || 0);
+      const oh = String(outParts[0] || 0).padStart(2, '0');
+      const om = String(outParts[1] || 0).padStart(2, '0');
+      const os = String(outParts[2] || 0).padStart(2, '0');
+      const outDt = new Date(`${isoDate}T${oh}:${om}:${os}+05:30`);
+      if (!Number.isNaN(outDt.getTime())) {
+        return Math.max(0, Math.floor((outDt.getTime() - start.getTime()) / 1000));
+      }
     }
-    return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 1000));
+    const maxCap = start.getTime() + 16 * 3600 * 1000;
+    const nowMs = Math.min(Date.now(), maxCap);
+    return Math.max(0, Math.floor((nowMs - start.getTime()) / 1000));
   };
 
   useEffect(() => {
@@ -4787,6 +4813,22 @@ export function AttendancePage({ db, save, user }) {
         ),
       ]
     );
+    if (String(user?.status || '').toLowerCase() === 'on_leave') {
+      save(
+        'users',
+        (db.users || []).map((u) =>
+          String(u.id || u._id) === String(user.id) && u.status === 'on_leave'
+            ? { ...u, status: 'active' }
+            : u
+        )
+      );
+      try {
+        const cur = Store.get('currentUser');
+        if (cur && String(cur.id || cur._id) === String(user.id) && cur.status === 'on_leave') {
+          Store.set('currentUser', { ...cur, status: 'active' });
+        }
+      } catch {}
+    }
 
     try {
       const token = localStorage.getItem('cegs_token') || '';
@@ -11457,9 +11499,24 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  const isTargetAchieved = totalDayPerformancePct >= 60; // minimum 60% required every day
  const isHalfDayAbsentRisk = totalDayPerformancePct < 40; // below 40% → half-day absent
 
-  // Warn employee once per working day if performance is under 40% ONLY after sheet loads & end of shift (or past working day), and clear stale warning if score reached >=40%
+  const personalSubjectUser =
+    (db?.users || []).find(
+      (u) =>
+        String(u.id || u._id) === String(user?.id) ||
+        employeeNamesMatch(u?.name, user?.name)
+    ) || user;
+  const personalSubjectPerf = computeRecruiterDayPerformance({
+    candidates,
+    empName: personalSubjectUser?.name || user?.name || '',
+    sheetDate,
+    user: personalSubjectUser,
+    dbUsers: db?.users || [],
+  });
+
+  // Warn employee (and HR/Finance recruiters subject to daily targets) once per working day if personal performance <40%
+  // ONLY after sheet loads & end of shift (or past working day), and clear stale warning if score reached >=40%
   useEffect(() => {
-    if (!isEmp || !user?.id || !save) return;
+    if (isSA || !isSubjectToRecruitment40Clause(personalSubjectUser) || !user?.id || !save) return;
     if (candidatesLoading) return;
     const todayIso = todayIsoDate();
     if (!sheetDate || sheetDate > todayIso) return;
@@ -11472,7 +11529,9 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
     );
     if (!dayAtt || dayAtt.status === 'absent' || hasCompanyVisitOnRecord(dayAtt)) return;
 
-    if (!isHalfDayAbsentRisk) {
+    const personalIsBelow40 = personalSubjectPerf.pct < 40;
+
+    if (!personalIsBelow40) {
       const hasStale = (db?.attendanceWarnings || []).some((w) => String(w.uid || w.user_id) === String(user.id) && String(w.date || '').slice(0, 10) === sheetDate && ['below_40_percent', 'performance_below_40', 'clause40'].includes(w.type));
       if (hasStale) {
         save('attendanceWarnings', (db.attendanceWarnings || []).filter((w) => !(String(w.uid || w.user_id) === String(user.id) && String(w.date || '').slice(0, 10) === sheetDate && ['below_40_percent', 'performance_below_40', 'clause40'].includes(w.type))));
@@ -11493,11 +11552,12 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
       if (localStorage.getItem(dayKey) === '1') return;
       localStorage.setItem(dayKey, '1');
     } catch { return; }
-    const noteText = `Daily performance ${totalDayPerformancePct}% (${callsMadeCount}/${currentTargets.calls} calls, ${interviewsScheduledTargetCount}/${currentTargets.itvs} itv, ${walkinsTargetCount}/${currentTargets.walks} walkins, ${selectedTodayTargetCount}/${currentTargets.sels} sel, ${joinedTodayTargetCount}/${currentTargets.jnds} joined — below 40% target)`;
+    const pt = personalSubjectPerf.targets;
+    const noteText = `Daily performance ${personalSubjectPerf.pct}% (${personalSubjectPerf.calls}/${pt.calls} calls, ${personalSubjectPerf.itvs}/${pt.itvs} itv, ${personalSubjectPerf.walks}/${pt.walks} walkins, ${personalSubjectPerf.sels}/${pt.sels} sel, ${personalSubjectPerf.jnds}/${pt.jnds} joined — below 40% target)`;
     pushHrmsNotification(save, db, {
       to: user.id,
       title: 'Daily Performance <40% Warning',
-      msg: `Your day performance is ${totalDayPerformancePct}% (below 40%). First 2 warnings in a month have no deduction; half-day deduction starts from 3rd warning.`,
+      msg: `Your day performance is ${personalSubjectPerf.pct}% (below 40%). First 2 warnings in a month have no deduction; half-day deduction starts from 3rd warning.`,
       type: 'Targets',
       dedupeKey: `perf40:${user.id}:${sheetDate}`,
     });
@@ -11508,7 +11568,7 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
       note: noteText,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEmp, user?.id, candidatesLoading, isHalfDayAbsentRisk, sheetDate, totalDayPerformancePct]);
+  }, [isSA, user?.id, candidatesLoading, sheetDate, personalSubjectPerf.pct]);
 
  const totalCandidatesCount = roleFilteredCandidates.length;
  const todayAddedCount = todayTargetCandidates.length;

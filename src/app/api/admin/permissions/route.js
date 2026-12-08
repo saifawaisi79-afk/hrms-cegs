@@ -9,6 +9,7 @@ import { getAuthUser } from '@/lib/auth';
 import { toIsoDate } from '@/lib/auto-absent';
 import { persistAttendanceWarning, syncPayrollAttendanceDeduction } from '@/lib/attendance-deductions';
 import { getRequiredShiftHours, hasCompanyVisitOnRecord } from '@/lib/attendance-policy';
+import { restoreUserActiveOnPresence } from '@/lib/leave-status-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -251,7 +252,7 @@ export async function POST(request) {
     // 2. Toggle WFH for ALL active employees
     if (action === 'toggle_all_wfh') {
       const { wfh_allowed, reason } = body;
-      await User.updateMany({ status: 'active' }, { wfh_allowed: !!wfh_allowed });
+      await User.updateMany({ status: { $in: ['active', 'on_leave'] } }, { wfh_allowed: !!wfh_allowed });
 
       await recordPermissionLog({
         userId: authUser.id,
@@ -298,6 +299,7 @@ export async function POST(request) {
 
       // Remove late warning for this date if one exists
       await AttendanceWarning.deleteMany({ user_id: userId, date, type: 'late_clock_in' });
+      await restoreUserActiveOnPresence(userId, date);
 
       // Recalculate payroll deduction for this month
       const [yearStr, monthStr] = date.split('-');

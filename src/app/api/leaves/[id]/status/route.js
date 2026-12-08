@@ -2,8 +2,12 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Leave from '@/lib/models/Leave';
 import User from '@/lib/models/User';
+import Attendance from '@/lib/models/Attendance';
 import { getAuthUser, requireRole } from '@/lib/auth';
 import { recalculateUserLeavesAndPayroll } from '@/lib/attendance-deductions';
+import { istIsoDate } from '@/lib/ist-time';
+import { isWorkedAttendanceForDay } from '@/lib/user-status';
+import { syncStaleOnLeaveStatuses } from '@/lib/leave-status-sync';
 
 // PUT /api/leaves/[id]/status
 export async function PUT(request, { params }) {
@@ -27,11 +31,26 @@ export async function PUT(request, { params }) {
   leave.rejection_reason = rejection_reason || null;
   await leave.save();
 
+  const todayStr = istIsoDate();
   if (status === 'approved') {
-    const todayStr = new Date().toISOString().split('T')[0];
     if (todayStr >= leave.start_date && todayStr <= leave.end_date) {
-      await User.findByIdAndUpdate(leave.user_id, { status: 'on_leave' });
+      const todayAtt = await Attendance.findOne({
+        user_id: leave.user_id,
+        date: todayStr,
+      })
+        .select('status source check_in_time')
+        .lean();
+      if (isWorkedAttendanceForDay(todayAtt)) {
+        await User.updateOne(
+          { _id: leave.user_id, status: 'on_leave' },
+          { $set: { status: 'active' } }
+        );
+      } else {
+        await User.findByIdAndUpdate(leave.user_id, { status: 'on_leave' });
+      }
     }
+  } else if (status === 'rejected') {
+    await syncStaleOnLeaveStatuses([leave.user_id]);
   }
 
   let syncedMonths = [];

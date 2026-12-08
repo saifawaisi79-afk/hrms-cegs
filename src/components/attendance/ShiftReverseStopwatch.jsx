@@ -7,6 +7,7 @@ import confetti from 'canvas-confetti';
 import { toIsoDate } from '@/lib/auto-absent';
 import { getAuthToken, API_BASE } from '@/lib/auth-client';
 import { countMonthlyEarlyLogoutWarnings } from '@/lib/attendance-policy';
+import { formatInOfficeTz, istIsoDate, istTimeString } from '@/lib/ist-time';
 
 export function getShiftHours(date = new Date()) {
   const d = typeof date === 'string' ? new Date(date + 'T12:00:00Z') : new Date(date);
@@ -46,7 +47,12 @@ export function parseClockInTime(dateStr, timeStr) {
     if (ampm === 'PM' && hours < 12) hours += 12;
     if (ampm === 'AM' && hours === 12) hours = 0;
 
-    return new Date(y, mo - 1, d, hours, minutes, seconds, 0);
+    const istParsed = new Date(
+      `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}+05:30`
+    );
+    return Number.isNaN(istParsed.getTime())
+      ? new Date(y, mo - 1, d, hours, minutes, seconds, 0)
+      : istParsed;
   }
 
   // Try parsing direct ISO date
@@ -79,8 +85,8 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
   const dragRef = useRef({ startX: 0, startY: 0, startPosX: 0, startPosY: 0 });
   const widgetRef = useRef(null);
 
-  // Today in Asia/Kolkata ISO format
-  const todayIso = useMemo(() => toIsoDate(new Date()), []);
+  // Today in Asia/Kolkata ISO format (reacts if tab stays open past midnight)
+  const todayIso = istIsoDate(liveNow);
 
   // Sync attendance record on boot across all portals
   useEffect(() => {
@@ -187,20 +193,26 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
     return parseClockInTime(todayRec.date || todayIso, todayRec.out || todayRec.check_out_time);
   }, [isClockedOut, todayRec, todayIso]);
 
+  // Keep live clock advancing even when idle/logged-out so midnight transitions reset todayIso
+  useEffect(() => {
+    const syncNow = () => setLiveNow(new Date());
+    const interval = setInterval(syncNow, !isClockedIn || isClockedOut ? 60000 : 1000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', syncNow);
+    }
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', syncNow);
+      }
+    };
+  }, [isClockedIn, isClockedOut]);
+
   // Target shift end timestamp: Clock-in + ${currentShiftHours} hours
   const targetEndDt = useMemo(() => {
     if (!clockInDt) return null;
     return new Date(clockInDt.getTime() + currentShiftMs);
-  }, [clockInDt]);
-
-  // Ticking timer: 1-second interval
-  useEffect(() => {
-    if (!isClockedIn || isClockedOut) return;
-    const interval = setInterval(() => {
-      setLiveNow(new Date());
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isClockedIn, isClockedOut]);
+  }, [clockInDt, currentShiftMs]);
 
   // Calculations for remaining time and progress
   const calculation = useMemo(() => {
@@ -232,7 +244,7 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
       isOvertime: isCompleted && !isClockedOut,
       overtimeSecs,
     };
-  }, [clockInDt, targetEndDt, isClockedOut, clockOutDt, liveNow]);
+  }, [clockInDt, targetEndDt, isClockedOut, clockOutDt, liveNow, currentShiftHours, currentShiftMs]);
 
   // Confetti trigger once ${currentShiftHours} hours is reached
   useEffect(() => {
@@ -256,7 +268,7 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
       setIsClockingIn(true);
 
       const now = new Date();
-      const timeStr = now.toTimeString().substr(0, 8);
+      const timeStr = istTimeString(now);
       const userId = currentUser.id || currentUser._id;
 
       const newRec = {
@@ -356,7 +368,7 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
     setIsClockingOut(true);
 
     const now = new Date();
-    const timeStr = now.toTimeString().substr(0, 8);
+    const timeStr = formatInOfficeTz(now).time;
     const userId = currentUser.id || currentUser._id;
 
     try {

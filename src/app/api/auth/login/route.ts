@@ -7,6 +7,7 @@ import SystemSetting from '@/lib/models/SystemSetting';
 import { signToken, getClientIp, checkIpAllowed, verifyLocationToken } from '@/lib/auth';
 import { homePathForPortal, normalizePortal, portalMatchesRole, portalMismatchMessage } from '@/lib/nav';
 import { resolveLoginTime } from '@/lib/attendance-policy';
+import { syncStaleOnLeaveStatuses } from '@/lib/leave-status-sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -127,6 +128,17 @@ export async function POST(request: Request) {
     const targetHome = homePathForPortal(resolvedPortal);
 
     await User.findByIdAndUpdate(user._id, { last_login: nowStr });
+
+    if (user.status === 'on_leave') {
+      try {
+        const syncRes = await syncStaleOnLeaveStatuses([user._id]);
+        if (syncRes.restoredIds.includes(user._id.toString())) {
+          user.status = 'active';
+        }
+      } catch (e: any) {
+        console.warn('login status sync warning:', e?.message || e);
+      }
+    }
 
     const token = signToken({
       id: user._id.toString(),

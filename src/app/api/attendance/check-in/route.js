@@ -7,6 +7,7 @@ import { toIsoDate } from '@/lib/auto-absent';
 import { isLateClockIn } from '@/lib/attendance-policy';
 import { persistAttendanceWarning } from '@/lib/attendance-deductions';
 import { OFFICE_TZ, istTimeString, normalizePunchTime } from '@/lib/ist-time';
+import { restoreUserActiveOnPresence } from '@/lib/leave-status-sync';
 
 async function recordLateIfNeeded(authUser, dbUser, todayStr, nowTimeStr, isLate) {
   if (!isLate) return;
@@ -37,7 +38,7 @@ export async function POST(request) {
     normalizePunchTime(check_in_time) || istTimeString(new Date());
 
   await connectDB();
-  const dbUser = await User.findById(authUser.id).select('email login_time role designation').lean();
+  const dbUser = await User.findById(authUser.id).select('email login_time role designation status').lean();
   const existing = await Attendance.findOne({ user_id: authUser.id, date: todayStr });
 
   const late = isLateClockIn(new Date(), null, {
@@ -64,12 +65,14 @@ export async function POST(request) {
     existing.check_out_time = null;
     existing.work_hours = 0;
     await existing.save();
+    await restoreUserActiveOnPresence(authUser.id, todayStr);
     await recordLateIfNeeded(authUser, dbUser, todayStr, nowTimeStr, late);
     return NextResponse.json({
       message: 'Checked in successfully',
       check_in_time: nowTimeStr,
       status,
       id: existing._id.toString(),
+      user_status: dbUser?.status === 'inactive' ? 'inactive' : 'active',
     });
   }
 
@@ -86,6 +89,7 @@ export async function POST(request) {
     time_zone: OFFICE_TZ,
   });
 
+  await restoreUserActiveOnPresence(authUser.id, todayStr);
   await recordLateIfNeeded(authUser, dbUser, todayStr, nowTimeStr, late);
 
   return NextResponse.json({
@@ -93,5 +97,6 @@ export async function POST(request) {
     check_in_time: nowTimeStr,
     status,
     id: created._id.toString(),
+    user_status: dbUser?.status === 'inactive' ? 'inactive' : 'active',
   });
 }

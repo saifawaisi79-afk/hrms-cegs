@@ -5,6 +5,8 @@ import Leave from '@/lib/models/Leave';
 import Expense from '@/lib/models/Expense';
 import Attendance from '@/lib/models/Attendance';
 import { getAuthUser, requireRole } from '@/lib/auth';
+import { istIsoDate } from '@/lib/ist-time';
+import { syncStaleOnLeaveStatuses } from '@/lib/leave-status-sync';
 
 // GET /api/analytics/overview
 export async function GET(request) {
@@ -15,7 +17,12 @@ export async function GET(request) {
   }
 
   await connectDB();
-  const todayStr = new Date().toISOString().split('T')[0];
+  try {
+    await syncStaleOnLeaveStatuses();
+  } catch (e) {
+    console.warn('overview syncStaleOnLeaveStatuses warning:', e?.message || e);
+  }
+  const todayStr = istIsoDate();
 
   const [employees_count, on_leave_count, pending_leaves, expense_agg, present_today] = await Promise.all([
     User.countDocuments({ status: 'active' }),

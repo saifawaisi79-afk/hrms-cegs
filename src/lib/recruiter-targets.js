@@ -38,6 +38,20 @@ export function isFinanceUserOrEmployee(target, dbUsers = []) {
   return false;
 }
 
+/**
+ * Staff subject to daily recruitment <40% performance clause.
+ * Excludes oversight/non-recruiter roles (super_admin, IT_TEAM, L1 developers, Hr Manager)
+ * while enforcing 40% evaluation on employees as well as HR/Finance staff doing recruitment.
+ */
+export function isSubjectToRecruitment40Clause(user) {
+  if (!user) return false;
+  const role = String(user.role || '').trim().toLowerCase();
+  if (role === 'super_admin' || role === 'it_team') return false;
+  if (role === 'employee') return true;
+  const desig = String(user.designation || user.title || '').trim().toLowerCase();
+  return desig.includes('recruiter') || desig.includes('talent') || desig.includes('sourcing');
+}
+
 export function getRecruitmentTargets(isFinance) {
   if (isFinance) {
     return {

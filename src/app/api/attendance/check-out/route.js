@@ -6,7 +6,7 @@ import { getAuthUser } from '@/lib/auth';
 import { toIsoDate } from '@/lib/auto-absent';
 import { persistAttendanceWarning } from '@/lib/attendance-deductions';
 import { getRequiredShiftHours, hasCompanyVisitOnRecord } from '@/lib/attendance-policy';
-import { OFFICE_TZ, calcWorkHours, istTimeString, normalizePunchTime } from '@/lib/ist-time';
+import { OFFICE_TZ, calcWorkHours, istIsoDate, istTimeString, normalizePunchTime } from '@/lib/ist-time';
 
 // POST /api/attendance/check-out
 export async function POST(request) {
@@ -15,10 +15,18 @@ export async function POST(request) {
 
   const body = await request.json().catch(() => ({}));
   const { check_out_time, date } = body;
-  const todayStr =
+  const activeIstToday = istIsoDate();
+  const requestedDate =
     typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())
       ? date.trim()
-      : toIsoDate(new Date());
+      : activeIstToday;
+  if (requestedDate !== activeIstToday) {
+    return NextResponse.json(
+      { error: `Cannot check out a previous day's record (${requestedDate}). Only today's active shift (${activeIstToday}) can be checked out.` },
+      { status: 400 }
+    );
+  }
+  const todayStr = activeIstToday;
   const nowTimeStr =
     normalizePunchTime(check_out_time) || istTimeString(new Date());
 

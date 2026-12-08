@@ -12,11 +12,12 @@ import { GlobalMessengerModal } from '@/components/chat/GlobalMessengerModal';
 import { MessengerNotificationToast } from '@/components/chat/MessengerNotificationToast';
 import {
   ShiftReverseStopwatch,
+  getShiftHours,
   parseClockInTime,
   formatTime12,
 } from '@/components/attendance/ShiftReverseStopwatch';
 import { countMonthlyEarlyLogoutWarnings } from '@/lib/attendance-policy';
-import { toIsoDate } from '@/lib/auto-absent';
+import { istIsoDate, istTimeString } from '@/lib/ist-time';
 import { getAuthToken, API_BASE } from '@/lib/auth-client';
 import { AlertTriangle, Clock, LogOut } from 'lucide-react';
 
@@ -79,8 +80,8 @@ export function AppShell({ children }) {
     };
   }, []);
 
-  // Today ISO date in IST
-  const todayIso = useMemo(() => toIsoDate(new Date()), []);
+  // Today ISO date in IST (tracks live clock so open tabs never stay pinned to yesterday)
+  const todayIso = istIsoDate(nowTime);
 
   // Today's attendance record for current user
   const todayRec = useMemo(() => {
@@ -116,6 +117,8 @@ export function AppShell({ children }) {
   );
   const isClockedOut = Boolean(todayRec?.out || todayRec?.check_out_time);
 
+  const shiftHours = useMemo(() => getShiftHours(todayRec?.date || todayIso), [todayRec, todayIso]);
+
   const clockInDt = useMemo(() => {
     if (!isClockedIn) return null;
     return parseClockInTime(todayRec.date || todayIso, todayRec.in || todayRec.check_in_time);
@@ -123,14 +126,24 @@ export function AppShell({ children }) {
 
   const targetEndDt = useMemo(() => {
     if (!clockInDt) return null;
-    return new Date(clockInDt.getTime() + 9 * 3600 * 1000);
-  }, [clockInDt]);
+    return new Date(clockInDt.getTime() + shiftHours * 3600 * 1000);
+  }, [clockInDt, shiftHours]);
 
-  // Tick clock when logout modal is visible to keep countdown real-time
+  // Sync live clock when logout modal opens or across midnight / tab visibility
   useEffect(() => {
-    if (!showLogoutModal || !isClockedIn || isClockedOut) return;
-    const interval = setInterval(() => setNowTime(new Date()), 1000);
-    return () => clearInterval(interval);
+    const syncClock = () => setNowTime(new Date());
+    if (showLogoutModal) syncClock();
+    const intervalMs = showLogoutModal && isClockedIn && !isClockedOut ? 1000 : 60000;
+    const interval = setInterval(syncClock, intervalMs);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', syncClock);
+    }
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', syncClock);
+      }
+    };
   }, [showLogoutModal, isClockedIn, isClockedOut]);
 
   const remainingSecs = useMemo(() => {
@@ -161,15 +174,16 @@ export function AppShell({ children }) {
   const remS = remainingSecs % 60;
   const remFormatted = `${String(remH).padStart(2, '0')}h ${String(remM).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
 
-  const handleConfirmLogout = async () => {
+  const handleConfirmLogout = async (alsoClockOut = false) => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
 
     try {
-      // Auto check-out via server API if currently clocked in
-      if (isClockedIn && !isClockedOut) {
+      const liveTodayIso = istIsoDate(new Date());
+      // Only punch attendance check-out when explicitly chosen for today's active shift
+      if (alsoClockOut && isClockedIn && !isClockedOut && todayIso === liveTodayIso) {
         const token = getAuthToken();
-        const nowStr = new Date().toTimeString().substr(0, 8);
+        const nowStr = istTimeString(new Date());
         if (token) {
           const res = await fetch(`${API_BASE}/attendance/check-out`, {
             method: 'POST',
@@ -178,7 +192,7 @@ export function AppShell({ children }) {
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              date: todayIso,
+              date: liveTodayIso,
               check_out_time: nowStr,
             }),
           });
@@ -266,8 +280,8 @@ export function AppShell({ children }) {
         open={showLogoutModal}
         onClose={() => !isLoggingOut && setShowLogoutModal(false)}
         title={isEarlyShift ? (isPenaltyWarning ? '🚨 Critical: Half-Day Absent Deduction' : '⚠️ Early Logout Warning') : 'Sign out'}
-        subtitle={isEarlyShift ? 'Incomplete 9-Hour Work Shift' : 'End your CEGS OS session'}
-        maxWidth={460}
+        subtitle={isEarlyShift ? `Incomplete ${shiftHours}-Hour Work Shift` : 'End your CEGS OS session'}
+        maxWidth={480}
       >
         {isEarlyShift ? (
           <div>
@@ -333,7 +347,7 @@ export function AppShell({ children }) {
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontSize: 10.5, color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.02em' }}>
-                    Shift Cycle (9 Hours)
+                    Shift Cycle ({shiftHours} Hours)
                   </div>
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0284c7', marginTop: 2 }}>
                     In: {formatTime12(clockInDt)} • Out: {formatTime12(targetEndDt)}
@@ -348,29 +362,21 @@ export function AppShell({ children }) {
                       ⚠️ You currently have {earlyCount} early logout warning{earlyCount > 1 ? 's' : ''} this month.
                     </p>
                     <p style={{ margin: 0, color: '#7f1d1d' }}>
-                      Logging out before completing your 9 hours will trigger your <strong>{nextWarningNum}th early departure</strong>.
-                      You will be marked as <strong>Half-Day Absent</strong> and a <strong>half-day salary deduction will be applied to your monthly payroll</strong>!
+                      Clocking out before completing your {shiftHours} hours will trigger your <strong>{nextWarningNum}th early departure</strong> and mark you as <strong>Half-Day Absent</strong> with a payroll deduction.
                     </p>
                   </>
                 ) : (
                   <>
                     <p style={{ margin: '0 0 6px 0', color: '#b45309', fontWeight: 800 }}>
-                      You have not completed your 9-hour shift cycle.
+                      You have not completed your {shiftHours}-hour shift cycle.
                     </p>
                     <p style={{ margin: 0, color: '#78350f' }}>
-                      Logging out now will record an <strong>Early Logout Warning ({nextWarningNum} of 2)</strong>.
-                      From the <strong>3rd warning onward</strong>, you are marked as <strong>Half-Day Absent</strong> with payroll salary deduction.
+                      Clocking out early will record an <strong>Early Logout Warning ({nextWarningNum} of 2)</strong>. If you only need to sign out of the browser, choose <strong>Log Out Only</strong> to keep your shift stopwatch running.
                     </p>
                   </>
                 )}
               </div>
             </div>
-
-            <p style={{ color: '#475569', fontSize: 13.5, marginBottom: 18, lineHeight: 1.5 }}>
-              {isPenaltyWarning
-                ? 'Are you sure you want to log out? It will mark you half day absent with a deduction.'
-                : 'Are you sure you want to log out now, or stay signed in to finish your 9 hours?'}
-            </p>
 
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button
@@ -382,17 +388,35 @@ export function AppShell({ children }) {
                   border: '1px solid #cbd5e1',
                   color: '#334155',
                   fontWeight: 700,
-                  padding: '9px 16px',
+                  padding: '9px 14px',
                   borderRadius: 10,
                   cursor: 'pointer',
-                  fontSize: 13.5,
+                  fontSize: 13,
                 }}
               >
-                Stay signed in
+                Stay Signed In
               </button>
               <button
                 type="button"
-                onClick={handleConfirmLogout}
+                onClick={() => handleConfirmLogout(false)}
+                disabled={isLoggingOut}
+                style={{
+                  background: '#0F766E',
+                  border: 'none',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  padding: '9px 14px',
+                  borderRadius: 10,
+                  cursor: isLoggingOut ? 'not-allowed' : 'pointer',
+                  fontSize: 13,
+                  boxShadow: '0 4px 12px rgba(15, 118, 110, 0.25)',
+                }}
+              >
+                {isLoggingOut ? 'Logging out…' : 'Log Out Only (Keep Timer Running)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmLogout(true)}
                 disabled={isLoggingOut}
                 style={{
                   background: isPenaltyWarning
@@ -401,7 +425,7 @@ export function AppShell({ children }) {
                   color: '#ffffff',
                   border: 'none',
                   fontWeight: 700,
-                  padding: '9px 16px',
+                  padding: '9px 14px',
                   borderRadius: 10,
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -411,24 +435,26 @@ export function AppShell({ children }) {
                   boxShadow: isPenaltyWarning
                     ? '0 4px 14px rgba(220, 38, 38, 0.35)'
                     : '0 4px 14px rgba(234, 88, 12, 0.35)',
-                  fontSize: 13.5,
+                  fontSize: 13,
                 }}
               >
                 <LogOut size={14} />
                 {isLoggingOut
                   ? 'Logging out…'
                   : isPenaltyWarning
-                  ? 'Log Out (Accept Half-Day Penalty)'
-                  : 'Confirm Early Log Out'}
+                  ? 'Clock Out & Log Out (Half-Day Penalty)'
+                  : 'Clock Out & Log Out'}
               </button>
             </div>
           </div>
         ) : (
           <div>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 20 }}>
-              Are you sure you want to log out of CEGS OS?
+              {isClockedIn && !isClockedOut
+                ? `Your ${shiftHours}-hour shift is complete. Choose whether to log out of CEGS OS only or also punch Clock Out.`
+                : 'Are you sure you want to log out of CEGS OS?'}
             </p>
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -437,14 +463,35 @@ export function AppShell({ children }) {
               >
                 Stay signed in
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleConfirmLogout}
-                disabled={isLoggingOut}
-              >
-                <LogOut size={14} /> {isLoggingOut ? 'Logging out…' : 'Log out'}
-              </button>
+              {isClockedIn && !isClockedOut ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => handleConfirmLogout(false)}
+                    disabled={isLoggingOut}
+                  >
+                    Log Out Only
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleConfirmLogout(true)}
+                    disabled={isLoggingOut}
+                  >
+                    <LogOut size={14} /> {isLoggingOut ? 'Logging out…' : 'Clock Out & Log Out'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => handleConfirmLogout(false)}
+                  disabled={isLoggingOut}
+                >
+                  <LogOut size={14} /> {isLoggingOut ? 'Logging out…' : 'Log out'}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -476,7 +523,7 @@ export function AppShell({ children }) {
         save={save}
       />
 
-      {/* Global 9-Hour Shift Countdown Timer */}
+      {/* Global Shift Countdown Timer */}
       <ShiftReverseStopwatch
         currentUser={user}
         db={db}

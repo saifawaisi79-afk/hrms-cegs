@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import User from '@/lib/models/User';
 import { getAuthUser } from '@/lib/auth';
 import { resolveLoginTime } from '@/lib/attendance-policy';
+import { syncStaleOnLeaveStatuses } from '@/lib/leave-status-sync';
 
 export async function GET(request) {
   const authUser = getAuthUser(request);
@@ -42,6 +43,17 @@ export async function GET(request) {
 
     if (!user) {
       return NextResponse.json({ error: 'User session no longer valid' }, { status: 404 });
+    }
+
+    if (user.status === 'on_leave') {
+      try {
+        const syncRes = await syncStaleOnLeaveStatuses([user._id]);
+        if (syncRes.restoredIds.includes(user._id.toString())) {
+          user.status = 'active';
+        }
+      } catch (e) {
+        console.warn('session status sync warning:', e?.message || e);
+      }
     }
 
     return NextResponse.json({

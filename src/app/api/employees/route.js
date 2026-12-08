@@ -5,6 +5,7 @@ import User from '@/lib/models/User';
 import Department from '@/lib/models/Department';
 import { getAuthUser, requireRole } from '@/lib/auth';
 import { resolveLoginTime, SPECIAL_LOGIN_TIMES, DEFAULT_LOGIN_TIME } from '@/lib/attendance-policy';
+import { syncStaleOnLeaveStatuses } from '@/lib/leave-status-sync';
 
 function serializeUser(u, elevated = true, isSelf = false) {
   const obj = u.toObject ? u.toObject() : u;
@@ -50,8 +51,13 @@ export async function GET(request) {
 
   const elevated = ['admin', 'super_admin', 'finance'].includes(authUser.role);
   await connectDB();
+  try {
+    await syncStaleOnLeaveStatuses();
+  } catch (e) {
+    console.warn('syncStaleOnLeaveStatuses warning:', e?.message || e);
+  }
 
-  let query = User.find(elevated ? {} : { status: 'active' })
+  let query = User.find(elevated ? {} : { status: { $in: ['active', 'on_leave'] } })
     .populate('department_id', 'name')
     .populate('reports_to', 'name');
 
