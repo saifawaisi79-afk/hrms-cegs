@@ -11500,11 +11500,14 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  const isHalfDayAbsentRisk = totalDayPerformancePct < 40; // below 40% → half-day absent
 
   const personalSubjectUser =
+    (user?.id && (db?.users || []).find(
+      (u) => String(u.id || '') === String(user.id) || String(u._id || '') === String(user.id)
+    )) ||
     (db?.users || []).find(
-      (u) =>
-        String(u.id || u._id) === String(user?.id) ||
-        employeeNamesMatch(u?.name, user?.name)
-    ) || user;
+      (u) => (u?.name || '').trim().toLowerCase() === (user?.name || '').trim().toLowerCase()
+    ) ||
+    (!user?.id ? (db?.users || []).find((u) => employeeNamesMatch(u?.name, user?.name)) : null) ||
+    user;
   const personalSubjectPerf = computeRecruiterDayPerformance({
     candidates,
     empName: personalSubjectUser?.name || user?.name || '',
@@ -11627,7 +11630,9 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  let teamJoinTarget = 0;
  employeeList.forEach(empName => {
  const isFin = isFinanceUserOrEmployee(
- (db?.users || []).find(u => employeeNamesMatch(u?.name, empName)) || empName,
+ (db?.users || []).find(u => (u?.name || '').trim().toLowerCase() === empName.trim().toLowerCase()) ||
+ (db?.users || []).find(u => employeeNamesMatch(u?.name, empName)) ||
+ empName,
  db?.users
  );
  const t = getRecruitmentTargets(isFin);

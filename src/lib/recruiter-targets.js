@@ -2,8 +2,57 @@
  * Shared recruiter daily target & performance score calculations.
  * Single source of truth used by both Targets UI and server Payroll / Warning reconciliation.
  */
-import { employeeNamesMatch } from '@/lib/recruiter-names';
+import { employeeNamesMatch, normalizePersonName } from '@/lib/recruiter-names';
 import { matchesSheetDate } from '@/lib/candidate-dates';
+
+function findMatchingUserByIdentityOrName(target, dbUsers = []) {
+  const list = Array.isArray(dbUsers) ? dbUsers : [];
+  if (list.length === 0 || !target) return null;
+
+  if (typeof target === 'object') {
+    const tid = String(target.id || target._id || '').trim();
+    const teid = String(target.empId || target.employeeId || '').trim().toLowerCase();
+    const temail = String(target.email || '').trim().toLowerCase();
+
+    if (tid) {
+      const byId = list.find(
+        (u) => u && u !== target && (String(u.id || '').trim() === tid || String(u._id || '').trim() === tid)
+      );
+      if (byId) return byId;
+    }
+    if (teid) {
+      const byEid = list.find(
+        (u) => u && u !== target && String(u.empId || u.employeeId || '').trim().toLowerCase() === teid
+      );
+      if (byEid) return byEid;
+    }
+    if (temail) {
+      const byEmail = list.find(
+        (u) => u && u !== target && String(u.email || '').trim().toLowerCase() === temail
+      );
+      if (byEmail) return byEmail;
+    }
+
+    // Only fall back to name matching for lightweight stubs without user identity/role fields.
+    if (!tid && !teid && !temail && !target.role && target.name) {
+      const norm = normalizePersonName(target.name);
+      return (
+        list.find((u) => u && normalizePersonName(u.name) === norm) ||
+        list.find((u) => u && employeeNamesMatch(u.name, target.name)) ||
+        null
+      );
+    }
+    return null;
+  }
+
+  const norm = normalizePersonName(target);
+  if (!norm) return null;
+  return (
+    list.find((u) => u && normalizePersonName(u.name) === norm) ||
+    list.find((u) => u && employeeNamesMatch(u.name, target)) ||
+    null
+  );
+}
 
 export function isFinanceUserOrEmployee(target, dbUsers = []) {
   if (!target) return false;
@@ -23,15 +72,11 @@ export function isFinanceUserOrEmployee(target, dbUsers = []) {
     ) {
       return true;
     }
-    if (target.name) {
-      const match = (dbUsers || []).find(
-        (u) => u && u !== target && employeeNamesMatch(u.name, target.name)
-      );
-      if (match && match !== target) return isFinanceUserOrEmployee(match, []);
-    }
+    const match = findMatchingUserByIdentityOrName(target, dbUsers);
+    if (match && match !== target) return isFinanceUserOrEmployee(match, []);
     return false;
   }
-  const matchedUser = (dbUsers || []).find((u) => employeeNamesMatch(u?.name, target));
+  const matchedUser = findMatchingUserByIdentityOrName(target, dbUsers);
   if (matchedUser) {
     return isFinanceUserOrEmployee(matchedUser, []);
   }
