@@ -284,6 +284,7 @@ export function buildRevenueSheetData({
   const activeJoinerLedger = [];
   const inactiveJoinerLedger = [];
   const dayRecruiterJoiners = new Map(); // date -> Map<canonicalRecruiter, { joiners, revenue }>
+  const dayRecruiterDropped = new Map(); // date -> Map<canonicalRecruiter, number>
 
   [...joinerByKey.values()]
     .filter((j) => j.isoDate >= bounds.start && j.isoDate <= bounds.end)
@@ -302,6 +303,9 @@ export function buildRevenueSheetData({
 
       if (j.inactive) {
         inactiveJoinerLedger.push(record);
+        if (!dayRecruiterDropped.has(j.isoDate)) dayRecruiterDropped.set(j.isoDate, new Map());
+        const dMap = dayRecruiterDropped.get(j.isoDate);
+        dMap.set(rec, (dMap.get(rec) || 0) + 1);
         return;
       }
 
@@ -315,7 +319,11 @@ export function buildRevenueSheetData({
     });
 
   // 5. Build Daily Sheets (Mon–Sat, or Sunday only if activity happened; up to min(bounds.end, todayIso) or max activity date)
-  const activityDates = new Set([...dayRecruiterActivity.keys(), ...dayRecruiterJoiners.keys()]);
+  const activityDates = new Set([
+    ...dayRecruiterActivity.keys(),
+    ...dayRecruiterJoiners.keys(),
+    ...dayRecruiterDropped.keys(),
+  ]);
   const maxActiveDate = [...activityDates].sort().pop() || '';
   const lastDateInMonth = targetMonth === curMonth ? (maxActiveDate > todayIso ? maxActiveDate : todayIso) : bounds.end;
   const clampedEnd = lastDateInMonth < bounds.end ? lastDateInMonth : bounds.end;
@@ -335,24 +343,28 @@ export function buildRevenueSheetData({
   const dailySheets = allDatesAsc.map((iso) => {
     const actMap = dayRecruiterActivity.get(iso) || new Map();
     const jndMap = dayRecruiterJoiners.get(iso) || new Map();
+    const dropMap = dayRecruiterDropped.get(iso) || new Map();
 
     // Ensure any recruiter with activity on that day is listed
     const rowNames = [...recruiters];
-    [...actMap.keys(), ...jndMap.keys()].forEach((r) => {
+    [...actMap.keys(), ...jndMap.keys(), ...dropMap.keys()].forEach((r) => {
       if (!rowNames.some((n) => employeeNamesMatch(n, r))) rowNames.push(r);
     });
 
     let totalWalkins = 0;
     let totalSelections = 0;
     let totalJoiners = 0;
+    let totalDropped = 0;
     let totalRevenue = 0;
 
     const rows = rowNames.map((name, idx) => {
       const a = actMap.get(name) || { walkins: 0, selections: 0 };
       const j = jndMap.get(name) || { joiners: 0, revenue: 0 };
+      const dCount = dropMap.get(name) || 0;
       totalWalkins += a.walkins;
       totalSelections += a.selections;
       totalJoiners += j.joiners;
+      totalDropped += dCount;
       totalRevenue += j.revenue;
       return {
         slNo: idx + 1,
@@ -360,6 +372,7 @@ export function buildRevenueSheetData({
         walkins: a.walkins,
         selections: a.selections,
         joiners: j.joiners,
+        dropped: dCount,
         revenue: j.revenue,
       };
     });
@@ -371,6 +384,7 @@ export function buildRevenueSheetData({
         walkins: totalWalkins,
         selections: totalSelections,
         joiners: totalJoiners,
+        dropped: totalDropped,
         revenue: totalRevenue,
       },
     };
@@ -396,6 +410,7 @@ export function buildRevenueSheetData({
               walkins: dayObj?.totals.walkins || 0,
               selections: dayObj?.totals.selections || 0,
               joiners: dayObj?.totals.joiners || 0,
+              dropped: dayObj?.totals.dropped || 0,
               revenue: dayObj?.totals.revenue || 0,
             });
           }
@@ -412,6 +427,7 @@ export function buildRevenueSheetData({
         totalWalkins: wkDays.reduce((s, r) => s + r.walkins, 0),
         totalSelections: wkDays.reduce((s, r) => s + r.selections, 0),
         totalJoiners: wkDays.reduce((s, r) => s + r.joiners, 0),
+        totalDropped: wkDays.reduce((s, r) => s + r.dropped, 0),
         totalRevenue: wkDays.reduce((s, r) => s + r.revenue, 0),
       };
     })

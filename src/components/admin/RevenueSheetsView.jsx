@@ -106,6 +106,7 @@ function RevenueSheetsInner({ user }) {
           walkins: filteredRows.reduce((s, r) => s + r.walkins, 0),
           selections: filteredRows.reduce((s, r) => s + r.selections, 0),
           joiners: filteredRows.reduce((s, r) => s + r.joiners, 0),
+          dropped: filteredRows.reduce((s, r) => s + (r.dropped || 0), 0),
           revenue: filteredRows.reduce((s, r) => s + r.revenue, 0),
         },
       };
@@ -136,7 +137,7 @@ function RevenueSheetsInner({ user }) {
     displayedDailySheets.forEach((ds) => revByDate.set(ds.date, ds.totals));
     return data.weeklySummaries.map((wk) => {
       const days = wk.days.map((d) => {
-        const t = revByDate.get(d.date) || { walkins: 0, selections: 0, joiners: 0, revenue: 0 };
+        const t = revByDate.get(d.date) || { walkins: 0, selections: 0, joiners: 0, dropped: 0, revenue: 0 };
         return { ...d, ...t };
       });
       return {
@@ -145,6 +146,7 @@ function RevenueSheetsInner({ user }) {
         totalWalkins: days.reduce((s, r) => s + r.walkins, 0),
         totalSelections: days.reduce((s, r) => s + r.selections, 0),
         totalJoiners: days.reduce((s, r) => s + r.joiners, 0),
+        totalDropped: days.reduce((s, r) => s + (r.dropped || 0), 0),
         totalRevenue: days.reduce((s, r) => s + r.revenue, 0),
       };
     });
@@ -233,11 +235,11 @@ function RevenueSheetsInner({ user }) {
       const weeklyAoA = [];
       weeklyDisplay.forEach((wk) => {
         weeklyAoA.push([`Week ${wk.weekNumber} (${wk.startIso} to ${wk.endIso})`]);
-        weeklyAoA.push(['S.No', 'Date', 'Walk-ins', 'Selections', 'Joiners', 'Revenue (INR)']);
+        weeklyAoA.push(['S.No', 'Date', 'Walk-ins', 'Selections', 'Joiners', 'Dropped', 'Revenue (INR)']);
         wk.days.forEach((d) => {
-          weeklyAoA.push([d.slNo, d.date, d.walkins, d.selections, d.joiners, d.revenue]);
+          weeklyAoA.push([d.slNo, d.date, d.walkins, d.selections, d.joiners, d.dropped || 0, d.revenue]);
         });
-        weeklyAoA.push(['', 'Weekly Total', wk.totalWalkins, wk.totalSelections, wk.totalJoiners, wk.totalRevenue]);
+        weeklyAoA.push(['', 'Weekly Total', wk.totalWalkins, wk.totalSelections, wk.totalJoiners, wk.totalDropped || 0, wk.totalRevenue]);
         weeklyAoA.push([]);
       });
       const wsWeekly = XLSX.utils.aoa_to_sheet(weeklyAoA);
@@ -392,14 +394,14 @@ function RevenueSheetsInner({ user }) {
 
         <h3>3. Weekly Revenue Summary (${data.monthLabel})</h3>
         <table>
-          <thead><tr><th>Week</th><th>Date Range</th><th class="ctr">Walk-ins</th><th class="ctr">Selections</th><th class="ctr">Active Joiners</th><th class="num">Weekly Revenue</th></tr></thead>
+          <thead><tr><th>Week</th><th>Date Range</th><th class="ctr">Walk-ins</th><th class="ctr">Selections</th><th class="ctr">Active Joiners</th><th class="ctr">Dropped</th><th class="num">Weekly Revenue</th></tr></thead>
           <tbody>
             ${weeklyDisplay
               .map(
-                (w) => `<tr><td style="font-weight:700;">Week ${w.weekNumber}</td><td>${formatSheetDateDisplay(w.startIso)} – ${formatSheetDateDisplay(w.endIso)}</td><td class="ctr">${w.totalWalkins}</td><td class="ctr">${w.totalSelections}</td><td class="ctr">${w.totalJoiners}</td><td class="num" style="font-weight:800;color:#059669;">${formatInr(w.totalRevenue)}</td></tr>`
+                (w) => `<tr><td style="font-weight:700;">Week ${w.weekNumber}</td><td>${formatSheetDateDisplay(w.startIso)} – ${formatSheetDateDisplay(w.endIso)}</td><td class="ctr">${w.totalWalkins}</td><td class="ctr">${w.totalSelections}</td><td class="ctr">${w.totalJoiners}</td><td class="ctr" style="color:#DC2626;font-weight:700;">${w.totalDropped || 0}</td><td class="num" style="font-weight:800;color:#059669;">${formatInr(w.totalRevenue)}</td></tr>`
               )
               .join('')}
-            <tr class="tot"><td colspan="2">MONTH TOTAL</td><td class="ctr">${data.totals.walkins}</td><td class="ctr">${data.totals.selections}</td><td class="ctr">${data.totals.joiners}</td><td class="num">${formatInr(data.totals.revenue)}</td></tr>
+            <tr class="tot"><td colspan="2">MONTH TOTAL</td><td class="ctr">${data.totals.walkins}</td><td class="ctr">${data.totals.selections}</td><td class="ctr">${data.totals.joiners}</td><td class="ctr" style="color:#DC2626;">${weeklyDisplay.reduce((s, w) => s + (w.totalDropped || 0), 0)}</td><td class="num">${formatInr(data.totals.revenue)}</td></tr>
           </tbody>
         </table>
         <script>window.onload = function(){ window.print(); };</script>
@@ -833,7 +835,7 @@ function RevenueSheetsInner({ user }) {
           </div>
 
           {/* Right: Weekly Revenue Cards + Company Quick Summary */}
-          <div className="revenue-sticky-sidebar" style={{ flex: '1 1 310px', minWidth: 'min(100%, 280px)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="revenue-sticky-sidebar" style={{ flex: '1 1 360px', minWidth: 'min(100%, 300px)', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="glass-card" style={{ borderRadius: 18, padding: 16, border: '1px solid #BFDBFE', background: '#EFF6FF' }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase' }}>
                 Weekly Revenue Rollup ({data?.monthLabel})
@@ -842,7 +844,10 @@ function RevenueSheetsInner({ user }) {
                 {formatInr(weeklyDisplay.reduce((s, w) => s + w.totalRevenue, 0))}
               </div>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: '#475569', marginTop: 2 }}>
-                Sum of {weeklyDisplay.length} Mon–Sat weeks · {weeklyDisplay.reduce((s, w) => s + w.totalJoiners, 0)} joiners
+                Sum of {weeklyDisplay.length} Mon–Sat weeks ·{' '}
+                <span style={{ color: '#7C3AED' }}>{weeklyDisplay.reduce((s, w) => s + (w.totalSelections || 0), 0)} sel</span> ·{' '}
+                <span style={{ color: '#2563EB' }}>{weeklyDisplay.reduce((s, w) => s + w.totalJoiners, 0)} jnd</span> ·{' '}
+                <span style={{ color: '#DC2626' }}>{weeklyDisplay.reduce((s, w) => s + (w.totalDropped || 0), 0)} drop</span>
               </div>
             </div>
 
@@ -871,27 +876,36 @@ function RevenueSheetsInner({ user }) {
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
                   <thead>
                     <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
-                      <th style={{ padding: '6px 10px', textAlign: 'left' }}>S.no</th>
-                      <th style={{ padding: '6px 10px', textAlign: 'left' }}>Date</th>
-                      <th style={{ padding: '6px 10px', textAlign: 'center' }}>Jnd</th>
-                      <th style={{ padding: '6px 10px', textAlign: 'right' }}>Revenue</th>
+                      <th style={{ padding: '6px 7px', textAlign: 'left' }}>S.no</th>
+                      <th style={{ padding: '6px 7px', textAlign: 'left', whiteSpace: 'nowrap' }}>Date</th>
+                      <th style={{ padding: '6px 6px', textAlign: 'center' }} title="Selections">Sel</th>
+                      <th style={{ padding: '6px 6px', textAlign: 'center' }} title="Active Joiners">Jnd</th>
+                      <th style={{ padding: '6px 6px', textAlign: 'center' }} title="Dropped / Inactive">Drop</th>
+                      <th style={{ padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>Revenue</th>
                     </tr>
                   </thead>
                   <tbody>
                     {wk.days.map((d) => (
                       <tr key={d.date} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '6px 10px', fontWeight: 700, color: '#64748B' }}>{d.slNo}</td>
-                        <td style={{ padding: '6px 10px', fontWeight: 700, color: '#0F172A' }}>{d.date}</td>
-                        <td style={{ padding: '6px 10px', textAlign: 'center', fontWeight: 700, color: d.joiners ? '#2563EB' : '#94A3B8' }}>
+                        <td style={{ padding: '6px 7px', fontWeight: 700, color: '#64748B' }}>{d.slNo}</td>
+                        <td style={{ padding: '6px 7px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>{d.date}</td>
+                        <td style={{ padding: '6px 6px', textAlign: 'center', fontWeight: 700, color: d.selections ? '#7C3AED' : '#94A3B8' }}>
+                          {d.selections || 0}
+                        </td>
+                        <td style={{ padding: '6px 6px', textAlign: 'center', fontWeight: 700, color: d.joiners ? '#2563EB' : '#94A3B8' }}>
                           {d.joiners}
+                        </td>
+                        <td style={{ padding: '6px 6px', textAlign: 'center', fontWeight: 700, color: (d.dropped || 0) ? '#DC2626' : '#94A3B8' }}>
+                          {d.dropped || 0}
                         </td>
                         <td
                           style={{
-                            padding: '6px 10px',
+                            padding: '6px 8px',
                             textAlign: 'right',
                             fontWeight: d.revenue > 0 ? 800 : 600,
                             color: d.revenue > 0 ? '#059669' : '#94A3B8',
                             fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {formatInr(d.revenue)}
@@ -899,11 +913,13 @@ function RevenueSheetsInner({ user }) {
                       </tr>
                     ))}
                     <tr style={{ background: '#EFF6FF', borderTop: '2px solid #93C5FD', fontWeight: 900 }}>
-                      <td colSpan={2} style={{ padding: '7px 10px', color: '#1E3A8A' }}>
+                      <td colSpan={2} style={{ padding: '7px 7px', color: '#1E3A8A' }}>
                         Total
                       </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'center', color: '#1E3A8A' }}>{wk.totalJoiners}</td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', color: '#065F46', fontVariantNumeric: 'tabular-nums' }}>
+                      <td style={{ padding: '7px 6px', textAlign: 'center', color: '#6D28D9' }}>{wk.totalSelections || 0}</td>
+                      <td style={{ padding: '7px 6px', textAlign: 'center', color: '#1E3A8A' }}>{wk.totalJoiners}</td>
+                      <td style={{ padding: '7px 6px', textAlign: 'center', color: '#DC2626' }}>{wk.totalDropped || 0}</td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#065F46', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         {formatInr(wk.totalRevenue)}
                       </td>
                     </tr>
