@@ -24,11 +24,12 @@ const AttendanceSchema = new mongoose.Schema({
       at:       { type: Date, default: Date.now },
     }
   ],
-  /** HR Permissions on date: Early Logout & 40% performance clause waivers */
+  /** HR Permissions on date: Early Logout, 40% performance clause waivers & absent mark notes */
   early_logout_allowed: { type: Boolean, default: false },
   early_logout_reason:  { type: String, default: '' },
   clause40_waived:      { type: Boolean, default: false },
   clause40_reason:      { type: String, default: '' },
+  note:                 { type: String, default: '' },
   /** Wall-clock timezone for check_in/out strings — Asia/Kolkata once set (legacy rows lack this) */
   time_zone:         { type: String, default: null },
 }, { timestamps: true });

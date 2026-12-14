@@ -27,6 +27,8 @@ import {
   calcHalfDayPenalty,
   halfDaysFromMistakeCount,
   hasCompanyVisitOnRecord,
+  isBelow40PayrollDeductible,
+  isBelow40WarningType,
 } from '@/lib/attendance-policy';
 import {
   evaluateUserLeaveAllocations,
@@ -128,15 +130,20 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
   const mapped = rows.map((w) => ({ ...w, uid: w.user_id.toString() }));
 
   // Per-mistake count
+  const includeBelow40InPayroll = isBelow40PayrollDeductible(month, year);
   const lateClockIns = mapped.filter((w) => w.type === 'late_clock_in').length;
   const lateLunches = mapped.filter((w) => w.type === 'late_lunch_return').length;
   const earlyLogouts = mapped.filter((w) => w.type === 'early_clock_out').length;
-  const below40s = mapped.filter((w) => w.type === 'below_40_percent' || w.type === 'performance_below_40' || w.type === 'clause40').length;
+  const below40s = mapped.filter((w) => isBelow40WarningType(w.type)).length;
+  const effectiveBelow40s = includeBelow40InPayroll ? below40s : 0;
+  const monetaryWarningsCount = includeBelow40InPayroll
+    ? mapped.length
+    : mapped.filter((w) => !isBelow40WarningType(w.type)).length;
 
   const halfDaysCut = halfDaysFromMistakeCount(lateClockIns) +
     halfDaysFromMistakeCount(lateLunches) +
     halfDaysFromMistakeCount(earlyLogouts) +
-    halfDaysFromMistakeCount(below40s);
+    halfDaysFromMistakeCount(effectiveBelow40s);
 
   const dailyRate = basic > 0 ? (basic / 30) : 0;
   const halfDayRate = Math.round(dailyRate / 2);
@@ -177,7 +184,7 @@ export async function syncPayrollAttendanceDeduction(userId, month, year) {
         bonus,
         deductions,
         net_salary: netSalary,
-        attendance_warnings: mapped.length,
+        attendance_warnings: monetaryWarningsCount,
         half_days_cut: halfDaysCut,
         attendance_penalty: attendancePenalty,
         unpaid_leave_days: unpaidLeaveDays,
@@ -515,7 +522,7 @@ export async function persistAttendanceWarning({ userId, type, note, date }) {
         dedupeKey: `att-early-halfday:${userId}:${year}-${String(month).padStart(2, '0')}:${earlyCount}`,
         type: 'Attendance',
       });
-    } else if (type !== 'early_clock_out' && lateCount >= 3) {
+    } else if ((type === 'late_clock_in' || type === 'late_lunch_return') && lateCount >= 3) {
       const halfDays = halfDaysFromWarnings(lateCount);
       await notifyOnce({
         recipientId: userId,

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X, ChevronDown } from 'lucide-react';
+import { Menu, X, ChevronDown, ShieldAlert } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { IC } from '@/components/hrms/HrmsLegacy';
 import { isNavGroupActive } from '@/lib/nav';
@@ -101,6 +101,18 @@ export function AppHeader() {
 
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const avatarSrc = user?.avatar_url || user?.avatar;
+  const isSuperAdmin = String(user?.role || '').toLowerCase() === 'super_admin';
+  const [reqActionsCount, setReqActionsCount] = useState(0);
+
+  useEffect(() => {
+    if (!isSuperAdmin || typeof window === 'undefined') return undefined;
+    const onCount = (e) => {
+      const total = Number(e?.detail?.total);
+      if (Number.isFinite(total)) setReqActionsCount(total);
+    };
+    window.addEventListener('hrms:required-actions-count', onCount);
+    return () => window.removeEventListener('hrms:required-actions-count', onCount);
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     setAvatarLoadError(false);
@@ -196,6 +208,51 @@ export function AppHeader() {
 
           {/* HR & Finance: Office Visits Tracker Capsule (Shows who left & returned) */}
           <TeamVisitsHeaderCapsule db={db} currentUser={user} />
+
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('hrms:open-required-actions'));
+                }
+              }}
+              title="Open Today's Required Actions for Super Admin"
+              aria-label="Required Actions"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: 99,
+                border: reqActionsCount > 0 ? '1px solid #FCA5A5' : '1px solid #CBD5E1',
+                background: reqActionsCount > 0 ? '#FEF2F2' : '#F8FAFC',
+                color: reqActionsCount > 0 ? '#B91C1C' : '#334155',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <ShieldAlert size={14} />
+              <span>Actions</span>
+              {reqActionsCount > 0 && (
+                <span
+                  style={{
+                    background: '#DC2626',
+                    color: '#FFFFFF',
+                    borderRadius: 99,
+                    padding: '1px 6px',
+                    fontSize: 10.5,
+                    fontWeight: 900,
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {reqActionsCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

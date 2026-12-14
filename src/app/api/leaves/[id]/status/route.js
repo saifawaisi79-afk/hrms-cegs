@@ -13,8 +13,8 @@ import { syncStaleOnLeaveStatuses } from '@/lib/leave-status-sync';
 export async function PUT(request, { params }) {
   const authUser = getAuthUser(request);
   if (!authUser) return NextResponse.json({ error: 'Access token required' }, { status: 401 });
-  if (!requireRole(authUser, ['admin', 'super_admin', 'finance'])) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!requireRole(authUser, ['super_admin'])) {
+    return NextResponse.json({ error: 'Forbidden: Only Super Admin can approve or reject leave requests' }, { status: 403 });
   }
 
   const { status, rejection_reason } = await request.json();
@@ -69,13 +69,13 @@ export async function PUT(request, { params }) {
     message: `Leave request has been ${status}`,
     leave: refreshed
       ? {
-          id: refreshed._id.toString(),
-          status: refreshed.status,
-          pay_type: refreshed.pay_type,
-          paid_days: refreshed.paid_days,
-          unpaid_days: refreshed.unpaid_days,
-          total_days: refreshed.total_days,
-        }
+        id: refreshed._id.toString(),
+        status: refreshed.status,
+        pay_type: refreshed.pay_type,
+        paid_days: refreshed.paid_days,
+        unpaid_days: refreshed.unpaid_days,
+        total_days: refreshed.total_days,
+      }
       : null,
     syncedMonths,
   });

@@ -25,13 +25,13 @@ const PermissionLogSchema = new mongoose.Schema(
     },
     permission_type: {
       type: String,
-      enum: ['wfh', 'auto_attendance_ontime', 'clause_40_waive', 'early_logout'],
+      enum: ['wfh', 'auto_attendance_ontime', 'clause_40_waive', 'early_logout', 'mark_absent'],
       required: true,
       index: true,
     },
     action: {
       type: String,
-      enum: ['granted', 'revoked', 'overridden'],
+      enum: ['granted', 'revoked', 'overridden', 'absent_marked'],
       default: 'granted',
     },
     effective_date: {

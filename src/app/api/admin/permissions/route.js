@@ -5,6 +5,7 @@ import Attendance from '@/lib/models/Attendance';
 import AttendanceWarning from '@/lib/models/AttendanceWarning';
 import SystemSetting from '@/lib/models/SystemSetting';
 import PermissionLog from '@/lib/models/PermissionLog';
+import Notification from '@/lib/models/Notification';
 import { getAuthUser } from '@/lib/auth';
 import { toIsoDate } from '@/lib/auto-absent';
 import { persistAttendanceWarning, syncPayrollAttendanceDeduction } from '@/lib/attendance-deductions';
@@ -127,6 +128,8 @@ export async function GET(request) {
               check_out_time: att.check_out_time || null,
               work_hours: att.work_hours || 0,
               is_late: isLateRecorded,
+              is_absent: att.status === 'absent',
+              note: att.note || '',
               is_early_warning: isEarlyRecorded,
               is_overridden: att.status === 'present' && att.source === 'override',
             }
@@ -136,6 +139,8 @@ export async function GET(request) {
               check_out_time: null,
               work_hours: 0,
               is_late: false,
+              is_absent: false,
+              note: '',
               is_early_warning: false,
               is_overridden: false,
             },
@@ -272,61 +277,170 @@ export async function POST(request) {
       });
     }
 
-    // 3. Auto Attendance Override: convert Late/Missed to ON-TIME
+    // 3. Auto Attendance Override: convert Late/Missed/Absent to ON-TIME (single or multiple userIds)
     if (action === 'override_attendance_ontime') {
-      const { userId, date, check_in_time, reason } = body;
-      if (!userId || !date) return NextResponse.json({ error: 'userId and date are required' }, { status: 400 });
-
-      const user = await User.findById(userId).lean();
-      if (!user) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
-
-      const officialLoginTime = user.login_time || '10:00';
-      const onTimePunch = check_in_time || `${officialLoginTime}:00`;
-
-      // Upsert attendance record: set status to present (on-time), source to override
-      const attendance = await Attendance.findOneAndUpdate(
-        { user_id: userId, date },
-        {
-          $set: {
-            status: 'present',
-            check_in_time: onTimePunch,
-            source: 'override',
-            location_verified: true,
-          },
-        },
-        { upsert: true, new: true }
-      );
-
-      // Remove late warning for this date if one exists
-      await AttendanceWarning.deleteMany({ user_id: userId, date, type: 'late_clock_in' });
-      await restoreUserActiveOnPresence(userId, date);
-
-      // Recalculate payroll deduction for this month
-      const [yearStr, monthStr] = date.split('-');
-      const month = parseInt(monthStr, 10);
-      const year = parseInt(yearStr, 10);
-      try {
-        await syncPayrollAttendanceDeduction(userId, month, year);
-      } catch (e) {
-        console.warn('Sync payroll deduction on override warning:', e.message);
+      const { userId, userIds, date, check_in_time, reason } = body;
+      const targetIds = Array.isArray(userIds) && userIds.length > 0
+        ? userIds.map(String).filter(Boolean)
+        : userId
+          ? [String(userId)]
+          : [];
+      if (targetIds.length === 0 || !date) {
+        return NextResponse.json({ error: 'userId (or userIds) and date are required' }, { status: 400 });
       }
 
-      await recordPermissionLog({
-        userId: user._id,
-        userName: user.name,
-        userEmail: user.email,
-        employeeId: user.employee_id,
-        permissionType: 'auto_attendance_ontime',
-        actionType: 'overridden',
-        effectiveDate: date,
-        reason: reason || 'Reached early/on-time; login failure overridden by HR',
-        metadata: { onTimePunch },
-      });
+      const targetUsers = await User.find({ _id: { $in: targetIds } }).lean();
+      if (targetUsers.length === 0) {
+        return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+      }
+
+      const [yearStr, monthStr] = String(date).split('-');
+      const month = parseInt(monthStr, 10);
+      const year = parseInt(yearStr, 10);
+      let lastAttendance = null;
+
+      for (const targetUser of targetUsers) {
+        const officialLoginTime = targetUser.login_time || '10:00';
+        const onTimePunch = check_in_time || `${officialLoginTime}:00`;
+
+        lastAttendance = await Attendance.findOneAndUpdate(
+          { user_id: targetUser._id, date },
+          {
+            $set: {
+              status: 'present',
+              check_in_time: onTimePunch,
+              source: 'override',
+              location_verified: true,
+              note: '',
+            },
+          },
+          { upsert: true, new: true }
+        );
+
+        await AttendanceWarning.deleteMany({ user_id: targetUser._id, date, type: 'late_clock_in' });
+        await restoreUserActiveOnPresence(targetUser._id, date);
+
+        if (month && year) {
+          try {
+            await syncPayrollAttendanceDeduction(targetUser._id, month, year);
+          } catch (e) {
+            console.warn('Sync payroll deduction on override warning:', e.message);
+          }
+        }
+
+        await recordPermissionLog({
+          userId: targetUser._id,
+          userName: targetUser.name,
+          userEmail: targetUser.email,
+          employeeId: targetUser.employee_id,
+          permissionType: 'auto_attendance_ontime',
+          actionType: 'overridden',
+          effectiveDate: date,
+          reason: reason || 'Reached early/on-time; login failure overridden by HR',
+          metadata: { onTimePunch, batchCount: targetUsers.length },
+        });
+      }
 
       return NextResponse.json({
         success: true,
-        message: `Attendance for ${user.name} on ${date} marked ON-TIME. Late deductions cleared.`,
-        attendance,
+        message:
+          targetUsers.length === 1
+            ? `Attendance for ${targetUsers[0].name} on ${date} marked ON-TIME. Late deductions cleared.`
+            : `Attendance marked ON-TIME for ${targetUsers.length} employee(s) on ${date}.`,
+        count: targetUsers.length,
+        attendance: lastAttendance,
+      });
+    }
+
+    // 3b. Mark Absent for single or multiple selected users on selected date
+    if (action === 'mark_absent') {
+      const { userId, userIds, date, reason } = body;
+      const targetIds = Array.isArray(userIds) && userIds.length > 0
+        ? userIds.map(String).filter(Boolean)
+        : userId
+          ? [String(userId)]
+          : [];
+      if (targetIds.length === 0 || !date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+        return NextResponse.json({ error: 'userIds and valid date (YYYY-MM-DD) are required' }, { status: 400 });
+      }
+      const targetDate = String(date).trim();
+      const targetUsers = await User.find({ _id: { $in: targetIds } }).lean();
+      if (targetUsers.length === 0) {
+        return NextResponse.json({ error: 'No matching employees found' }, { status: 404 });
+      }
+
+      const [yearStr, monthStr] = targetDate.split('-');
+      const month = parseInt(monthStr, 10);
+      const year = parseInt(yearStr, 10);
+      const noteText = (reason && String(reason).trim()) || 'Marked absent by Administration';
+
+      for (const targetUser of targetUsers) {
+        await Attendance.findOneAndUpdate(
+          { user_id: targetUser._id, date: targetDate },
+          {
+            $set: {
+              status: 'absent',
+              check_in_time: null,
+              check_out_time: null,
+              work_hours: 0,
+              source: 'override',
+              location_verified: false,
+              visit_status: 'in_office',
+              note: noteText,
+            },
+          },
+          { upsert: true, new: true }
+        );
+
+        await AttendanceWarning.deleteMany({
+          user_id: targetUser._id,
+          date: targetDate,
+          type: { $in: ['late_clock_in', 'early_clock_out', 'below_40_percent', 'performance_below_40', 'clause40'] },
+        });
+
+        try {
+          await Notification.create({
+            sender_id: authUser.id,
+            recipient_id: targetUser._id,
+            title: `Marked Absent · ${targetDate}`,
+            message: `You were marked absent on ${targetDate} (${noteText}). Check Leave Management & Payroll for monthly paid/unpaid impact.`,
+            type: 'Attendance',
+            created_at: new Date().toISOString(),
+            dedupeKey: `att-absent:${targetUser._id}:${targetDate}`,
+          });
+        } catch (err) {
+          if (err?.code !== 11000) console.warn('mark_absent notification warning:', err?.message);
+        }
+
+        if (month && year) {
+          try {
+            await syncPayrollAttendanceDeduction(targetUser._id, month, year);
+          } catch (e) {
+            console.warn('Sync payroll on mark_absent warning:', e.message);
+          }
+        }
+
+        await recordPermissionLog({
+          userId: targetUser._id,
+          userName: targetUser.name,
+          userEmail: targetUser.email,
+          employeeId: targetUser.employee_id,
+          permissionType: 'mark_absent',
+          actionType: 'absent_marked',
+          effectiveDate: targetDate,
+          reason: noteText,
+          metadata: { batchCount: targetUsers.length },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        message:
+          targetUsers.length === 1
+            ? `${targetUsers[0].name} marked absent for ${targetDate}. Updated Leaves & Payroll.`
+            : `Marked ${targetUsers.length} employee(s) absent for ${targetDate}. Updated Leaves & Payroll.`,
+        count: targetUsers.length,
+        date: targetDate,
       });
     }
 

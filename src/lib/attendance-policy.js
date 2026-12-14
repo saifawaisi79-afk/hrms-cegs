@@ -234,12 +234,31 @@ export function getRequiredShiftHours(date = new Date()) {
   return day === 6 ? 6 : 9;
 }
 
+export const BELOW_40_WARNING_TYPES = ['below_40_percent', 'performance_below_40', 'clause40'];
+
+export function isBelow40WarningType(type) {
+  return BELOW_40_WARNING_TYPES.includes(String(type || '').trim());
+}
+
+/**
+ * From December 2026 onward, <40% daily target breaches do NOT count as payroll
+ * breaches or deduct salary on All Staff Payroll / Payslips (shown only as
+ * motivational target reminders on the employee's personal payroll page).
+ */
+export function isBelow40PayrollDeductible(month, year) {
+  const y = Number(year);
+  const m = Number(month);
+  if (!y || !m) return false;
+  return y < 2026 || (y === 2026 && m < 12);
+}
+
 export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, year, basicSalary) {
   const uidStr = String(userId || '');
   const m = Number(month);
   const y = Number(year);
   const basic = Number(basicSalary) || 0;
   const halfDayRate = Math.round((basic / 30) / 2);
+  const includeBelow40InPayroll = isBelow40PayrollDeductible(m, y);
 
   const userWarnings = (warnings || []).filter((w) => {
     const wUid = String(w.uid || w.user_id || '');
@@ -252,16 +271,22 @@ export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, ye
     return String(a.at || a.createdAt || '').localeCompare(String(b.at || b.createdAt || ''));
   });
 
+  const payrollWarnings = includeBelow40InPayroll
+    ? userWarnings
+    : userWarnings.filter((w) => !isBelow40WarningType(w.type));
+
+  const performanceOnlyWarnings = includeBelow40InPayroll
+    ? []
+    : userWarnings.filter((w) => isBelow40WarningType(w.type));
+
   const categoryCounts = {};
   let totalDeduction = 0;
   let totalHalfDaysCut = 0;
   let totalFreeWarnings = 0;
 
-  const items = userWarnings.map((w, idx) => {
+  const items = payrollWarnings.map((w, idx) => {
     const rawType = String(w.type || 'other');
-    const typeKey = (rawType === 'below_40_percent' || rawType === 'performance_below_40' || rawType === 'clause40')
-      ? 'below_40_percent'
-      : rawType;
+    const typeKey = isBelow40WarningType(rawType) ? 'below_40_percent' : rawType;
     categoryCounts[typeKey] = (categoryCounts[typeKey] || 0) + 1;
     const countForThisMistake = categoryCounts[typeKey];
 
@@ -290,7 +315,7 @@ export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, ye
       typeLabel = 'Early Logout';
       typeColor = '#DC2626';
       typeBg = '#FEE2E2';
-    } else if (w.type === 'below_40_percent' || w.type === 'performance_below_40' || w.type === 'clause40') {
+    } else if (isBelow40WarningType(w.type)) {
       typeLabel = '<40% Performance';
       typeColor = '#9333EA';
       typeBg = '#F3E8FF';
@@ -298,6 +323,7 @@ export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, ye
 
     return {
       index: idx + 1,
+      warningNum: idx + 1,
       overallWarningNum: idx + 1,
       mistakeCategoryCount: countForThisMistake,
       date: w.date,
@@ -315,6 +341,23 @@ export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, ye
     };
   });
 
+  const performanceNotices = performanceOnlyWarnings.map((w, idx) => ({
+    index: idx + 1,
+    warningNum: idx + 1,
+    overallWarningNum: idx + 1,
+    mistakeCategoryCount: idx + 1,
+    date: w.date,
+    type: w.type,
+    typeLabel: '<40% Target Breach',
+    typeColor: '#7E22CE',
+    typeBg: '#F3E8FF',
+    note: w.note || 'Failed to score 40% daily target',
+    isDeducted: false,
+    halfDaysCut: 0,
+    deductionAmount: 0,
+    statusLabel: `Target Alert #${idx + 1} · Performance Tracker (No ₹ Cut)`,
+  }));
+
   return {
     totalWarnings: items.length,
     freeWarnings: totalFreeWarnings,
@@ -323,7 +366,9 @@ export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, ye
     halfDayRate,
     totalDeduction,
     categoryCounts,
-    items
+    items,
+    performanceNotices,
+    performanceNoticesCount: performanceNotices.length,
   };
 }
 

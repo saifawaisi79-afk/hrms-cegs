@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Leave from '@/lib/models/Leave';
 import User from '@/lib/models/User';
+import Attendance from '@/lib/models/Attendance';
 import { getAuthUser } from '@/lib/auth';
 import {
   allocateLeaveRequestForUser,
@@ -56,11 +57,17 @@ export async function GET(request) {
 
   await connectDB();
   let leaves;
-  const elevated = ['admin', 'super_admin', 'finance'].includes(authUser.role);
-  if (!elevated) {
+  let absentAttendance;
+  // Leave Management global visibility & approve/reject access belong strictly to Super Admin
+  const isSuperAdmin = authUser.role === 'super_admin';
+  if (!isSuperAdmin) {
     leaves = await Leave.find({ user_id: authUser.id })
       .populate('user_id', 'name employee_id avatar_url designation role')
       .sort({ applied_date: -1 })
+      .lean();
+    absentAttendance = await Attendance.find({ user_id: authUser.id, status: 'absent' })
+      .populate('user_id', 'name employee_id avatar_url designation role')
+      .sort({ date: -1 })
       .lean();
   } else {
     leaves = await Leave.find({})
@@ -71,19 +78,43 @@ export async function GET(request) {
       })
       .sort({ applied_date: -1 })
       .lean();
+    absentAttendance = await Attendance.find({ status: 'absent' })
+      .populate('user_id', 'name employee_id avatar_url designation role')
+      .sort({ date: -1 })
+      .lean();
   }
 
   const myRows = await Leave.find({ user_id: authUser.id }).lean();
+  const myAttRows = await Attendance.find({ user_id: authUser.id })
+    .select('user_id date status check_in_time source note')
+    .lean();
   const me = await User.findById(authUser.id).select('joining_date').lean();
   const balance = calcLeaveBalance(
     toBalanceLeaves(myRows, authUser.id),
     authUser.id,
     new Date(),
-    me?.joining_date
+    me?.joining_date,
+    myAttRows
   );
+
+  const absentRecords = absentAttendance.map((a) => ({
+    id: a._id?.toString(),
+    _id: a._id?.toString(),
+    user_id: a.user_id?._id?.toString() || a.user_id?.toString() || null,
+    uid: a.user_id?._id?.toString() || a.user_id?.toString() || null,
+    date: a.date,
+    status: a.status,
+    source: a.source || 'override',
+    note: a.note || '',
+    employee_name: a.user_id?.name || null,
+    employee_id: a.user_id?.employee_id || null,
+    avatar_url: a.user_id?.avatar_url || null,
+    employee_title: a.user_id?.designation || null,
+  }));
 
   return NextResponse.json({
     leaves: leaves.map(flattenLeave),
+    absentRecords,
     balance,
   });
 }
@@ -105,14 +136,18 @@ export async function POST(request) {
   }
 
   await connectDB();
-  const myRows = await Leave.find({ user_id: authUser.id }).lean();
-  const me = await User.findById(authUser.id).select('joining_date').lean();
+  const [myRows, myAttRows, me] = await Promise.all([
+    Leave.find({ user_id: authUser.id }).lean(),
+    Attendance.find({ user_id: authUser.id }).select('user_id date status check_in_time source note').lean(),
+    User.findById(authUser.id).select('joining_date').lean(),
+  ]);
   const balanceLeaves = toBalanceLeaves(myRows, authUser.id);
   const balance = calcLeaveBalance(
     balanceLeaves,
     authUser.id,
     new Date(),
-    me?.joining_date
+    me?.joining_date,
+    myAttRows
   );
   const alloc = allocateLeaveRequestForUser(
     balanceLeaves,

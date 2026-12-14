@@ -430,7 +430,13 @@ export function getEmployeeMonthlyLeaveBreakdown(
  * - During 2026: strict 2 paid days / month (carryIn = 0).
  * - Starting 2027: carry-forward enabled within the new calendar year.
  */
-export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDateArg) {
+export function calcLeaveBalance(
+  leaves,
+  userIdOrJoining,
+  maybeAsOf,
+  joiningDateArg,
+  attendanceRecords = []
+) {
   let userId = userIdOrJoining;
   let asOf = maybeAsOf instanceof Date ? maybeAsOf : new Date();
   let joiningDate = joiningDateArg || null;
@@ -459,6 +465,42 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDate
     joiningDate,
   });
 
+  // Track attendance 'absent' dates (>= ABSENT_COUNTED_FROM_YM or explicit HR override) excluding worked days & formal leave dates
+  const formalDatesSet = new Set();
+  const workedDatesSet = new Set();
+  const absentDatesMap = new Map();
+
+  for (const [, alloc] of evalRes.byLeaveId) {
+    for (const d of alloc.dayItems) {
+      formalDatesSet.add(d.date);
+    }
+  }
+
+  for (const a of attendanceRecords || []) {
+    const aUid = String(a?.uid || a?.user_id?._id || a?.user_id || '');
+    if (uidStr && aUid !== uidStr) continue;
+    const dStr = String(a?.date || '').slice(0, 10);
+    if (!dStr || !/^\d{4}-\d{2}-\d{2}$/.test(dStr)) continue;
+    const st = String(a?.status || '').toLowerCase();
+    const src = String(a?.source || 'clock').toLowerCase();
+    const hasIn = !!(a?.in || a?.check_in_time);
+    if (['present', 'late', 'half_day'].includes(st) && !(src === 'sheet' && !hasIn)) {
+      workedDatesSet.add(dStr);
+    } else if (
+      (dStr.slice(0, 7) >= ABSENT_COUNTED_FROM_YM && (st === 'absent' || (src === 'sheet' && !hasIn))) ||
+      (st === 'absent' && src === 'override')
+    ) {
+      const dt = parseIsoDateUtc(dStr);
+      if (dt && dt.getUTCDay() !== 0 && !absentDatesMap.has(dStr)) {
+        absentDatesMap.set(dStr, a);
+      }
+    }
+  }
+
+  const validAbsDatesInYear = [...absentDatesMap.keys()]
+    .filter((d) => d.startsWith(yearPrefix) && !workedDatesSet.has(d) && !formalDatesSet.has(d))
+    .sort();
+
   let paidUsed = 0;
   let unpaidUsed = 0;
   let pendingPaid = 0;
@@ -470,6 +512,8 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDate
   let thisMonthPaidUsed = 0;
   let thisMonthUnpaidUsed = 0;
   let paidBeforeMonthInYear = 0;
+  let thisMonthAbsentCount = 0;
+  let yearAbsentCount = validAbsDatesInYear.length;
 
   for (const [, alloc] of evalRes.byLeaveId) {
     for (const d of alloc.dayItems) {
@@ -511,6 +555,20 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDate
     thisMonthPool = Math.min(PAID_LEAVES_PER_MONTH + carryIn, Math.max(0, ANNUAL_TOTAL - paidBeforeMonthInYear));
   }
 
+  // Factor attendance 'absent' days into this month's paid vs unpaid pool
+  for (const dStr of validAbsDatesInYear) {
+    const absYm = dStr.slice(0, 7);
+    if (absYm !== ym) continue;
+    thisMonthAbsentCount += 1;
+    if (thisMonthPaidUsed < thisMonthPool) {
+      thisMonthPaidUsed += 1;
+      paidUsed += 1;
+    } else {
+      thisMonthUnpaidUsed += 1;
+      unpaidUsed += 1;
+    }
+  }
+
   const availableInMonth = Math.max(0, thisMonthPool - thisMonthPaidUsed);
   const available = Math.min(availableInMonth, casualRemaining + sickRemaining);
 
@@ -532,6 +590,8 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDate
     thisMonthPool,
     thisMonthPaidUsed,
     thisMonthUnpaidUsed,
+    thisMonthAbsentCount,
+    yearAbsentCount,
     casualUsed,
     sickUsed,
     casualPending,
@@ -541,6 +601,120 @@ export function calcLeaveBalance(leaves, userIdOrJoining, maybeAsOf, joiningDate
     balance: casualRemaining + sickRemaining,
     used: casualUsed + sickUsed,
   };
+}
+
+/**
+ * Convert Attendance 'absent' records into normalized display entries for Leave Management.
+ * Dedupes by user + date, excludes Sundays and dates worked or covered by approved leave,
+ * and computes live Paid vs Unpaid badge via getEmployeeMonthlyLeaveBreakdown.
+ */
+export function buildMarkedAbsenceDisplayRows({
+  attendanceRecords = [],
+  leaves = [],
+  users = [],
+  userId = null,
+  canViewAll = false,
+} = {}) {
+  const userMap = new Map();
+  for (const u of users || []) {
+    const id = String(u?.id || u?._id || '');
+    if (id) userMap.set(id, u);
+  }
+
+  const workedKeys = new Set();
+  const absentByKey = new Map();
+
+  for (const a of attendanceRecords || []) {
+    const uid = String(a?.uid || a?.user_id?._id || a?.user_id || '');
+    if (!uid) continue;
+    if (!canViewAll && userId && uid !== String(userId)) continue;
+    const dStr = String(a?.date || '').slice(0, 10);
+    if (!dStr || !/^\d{4}-\d{2}-\d{2}$/.test(dStr)) continue;
+    const st = String(a?.status || '').toLowerCase();
+    const src = String(a?.source || 'clock').toLowerCase();
+    const hasIn = !!(a?.in || a?.check_in_time);
+
+    if (['present', 'late', 'half_day'].includes(st) && !(src === 'sheet' && !hasIn)) {
+      workedKeys.add(`${uid}|${dStr}`);
+    } else if (
+      (st === 'absent' && src === 'override') ||
+      (dStr.slice(0, 7) >= ABSENT_COUNTED_FROM_YM && (st === 'absent' || (src === 'sheet' && !hasIn)))
+    ) {
+      const dt = parseIsoDateUtc(dStr);
+      if (dt && dt.getUTCDay() !== 0 && !absentByKey.has(`${uid}|${dStr}`)) {
+        absentByKey.set(`${uid}|${dStr}`, { uid, date: dStr, record: a });
+      }
+    }
+  }
+
+  // Group approved leave dates per user so approved leave takes precedence on that date
+  const approvedDateKeys = new Set();
+  for (const l of leaves || []) {
+    const norm = normalizeLeaveRecord(l, l?.uid || l?.user_id);
+    if (norm.status !== 'approved' || !norm.uid) continue;
+    for (const d of enumerateLeaveWorkingDates(norm.start, norm.end)) {
+      approvedDateKeys.add(`${norm.uid}|${d}`);
+    }
+  }
+
+  // Cache monthly leave breakdowns per (uid|YYYY-MM)
+  const monthBreakdownCache = new Map();
+  const getBreakdownFor = (uid, dStr) => {
+    const ym = dStr.slice(0, 7);
+    const cacheKey = `${uid}|${ym}`;
+    if (monthBreakdownCache.has(cacheKey)) return monthBreakdownCache.get(cacheKey);
+    const emp = userMap.get(uid);
+    const basic = Number(emp?.basic_salary ?? emp?.salary) || 0;
+    const [yrStr, moStr] = ym.split('-');
+    const lb = getEmployeeMonthlyLeaveBreakdown(
+      leaves,
+      uid,
+      parseInt(moStr, 10),
+      parseInt(yrStr, 10),
+      basic,
+      attendanceRecords,
+      emp?.joining_date || emp?.joined
+    );
+    monthBreakdownCache.set(cacheKey, lb);
+    return lb;
+  };
+
+  const rows = [];
+  for (const [key, entry] of absentByKey.entries()) {
+    if (workedKeys.has(key) || approvedDateKeys.has(key)) continue;
+    const { uid, date, record } = entry;
+    const emp = userMap.get(uid) || {};
+    const lb = getBreakdownFor(uid, date);
+    const item = (lb?.items || []).find((i) => i.date === date && i.sourceType === 'absent');
+    const isUnpaid = Boolean(item?.isUnpaid);
+
+    rows.push({
+      id: `absent-${uid}-${date}`,
+      uid,
+      isAbsence: true,
+      source: String(record?.source || 'override'),
+      type: 'absent',
+      start: date,
+      end: date,
+      applied: date,
+      status: 'absent',
+      payType: isUnpaid ? 'unpaid' : 'paid',
+      paidDays: isUnpaid ? 0 : 1,
+      unpaidDays: isUnpaid ? 1 : 0,
+      totalDays: 1,
+      deductionAmount: item?.deductionAmount || 0,
+      employee_name: emp?.name || record?.employee_name || '—',
+      employee_title: emp?.designation || emp?.title || record?.employee_title || 'Staff',
+      avatar_url: emp?.avatar_url || emp?.avatar || record?.avatar_url || null,
+      reason:
+        record?.note ||
+        (String(record?.source || '') === 'override'
+          ? `Marked absent on ${date}`
+          : `Unapproved absence on ${date} (no clock-in or approved leave)`),
+    });
+  }
+
+  return rows.sort((a, b) => b.start.localeCompare(a.start) || String(a.employee_name).localeCompare(String(b.employee_name)));
 }
 
 export function allocateLeavePay(days, availablePaid, typeRemaining = Infinity) {

@@ -128,11 +128,11 @@ export function safeInternalNextPath(rawPath) {
 /** Canonical permission defaults when db.permissions is missing a key */
 export const DEFAULT_PERMISSIONS = {
   super_admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true, onboard: true },
-  admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true, onboard: true },
-  manager: { payroll: true, attendance: true, deleteEmp: false, approveLeave: true, reports: true, onboard: false },
+  admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: false, reports: true, onboard: true },
+  manager: { payroll: true, attendance: true, deleteEmp: false, approveLeave: false, reports: true, onboard: false },
   employee: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: false, onboard: false },
   recruiter: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: true, onboard: false },
-  finance: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true, onboard: true },
+  finance: { payroll: true, attendance: true, deleteEmp: true, approveLeave: false, reports: true, onboard: true },
   it_team: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: false, onboard: false },
   IT_TEAM: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: false, onboard: false },
 };
@@ -155,7 +155,12 @@ export function getUserPerms(user, db) {
   const currentPermRole = getPermissionRole(user);
   const fromDb = db?.permissions && db.permissions[currentPermRole];
   const defaults = DEFAULT_PERMISSIONS[currentPermRole] || DEFAULT_PERMISSIONS.employee;
-  return { ...defaults, ...(fromDb || {}) };
+  return {
+    ...defaults,
+    ...(fromDb || {}),
+    // Strictly only Super Admin can approve or reject leave requests
+    approveLeave: String(user?.role || '').toLowerCase() === 'super_admin',
+  };
 }
 
 /** Super Admin never does personal daily tasks — oversight of all employees only. */
@@ -287,7 +292,7 @@ export function buildNavConfig(user, db) {
       { href: '/billing/workstation', label: 'IT Support & Assets', icon: 'help' },
       { href: '/billing/attendance', label: 'Attendance', icon: 'clock' },
       { href: '/billing/payroll', label: 'My Salary & Payslips', icon: 'card' },
-      ...(canApproveLeaves ? [{ href: '/billing/leaves', label: 'Leave', icon: 'calendar' }] : []),
+      { href: '/billing/leaves', label: 'Leave', icon: 'calendar' },
       { href: '/finance/invoices', label: 'Payments & Invoices', icon: 'card' },
       { href: '/approvals/invoices', label: 'Invoice Approvals', icon: 'shield' },
       { href: '/billing/documents', label: 'Documents', icon: 'file' },
@@ -316,7 +321,7 @@ export function buildNavConfig(user, db) {
       { href: '/approvals/invoices', label: 'Invoice Approvals', icon: 'shield' },
       { href: '/billing/attendance', label: 'Attendance', icon: 'clock' },
       { href: '/billing/payroll', label: 'My Salary & Payslips', icon: 'card' },
-      ...(canApproveLeaves ? [{ href: '/billing/leaves', label: 'Leave', icon: 'calendar' }] : []),
+      { href: '/billing/leaves', label: 'Leave', icon: 'calendar' },
       { href: '/billing/documents', label: 'Documents', icon: 'file' },
       { href: '/billing/assets', label: 'Assets', icon: 'monitor' },
     );

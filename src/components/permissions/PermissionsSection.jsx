@@ -10,7 +10,9 @@ export function PermissionsSection({ db, save, user }) {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRole, setFilterRole] = useState('all');
-  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'late' | 'wfh' | 'waived' | 'early'
+  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'late' | 'absent' | 'no_record' | 'wfh' | 'waived' | 'early'
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
+  const [batchProcessing, setBatchProcessing] = useState(false);
   const [feedback, setFeedback] = useState({ msg: '', type: 'info' });
   const [processingId, setProcessingId] = useState(null);
 
@@ -42,21 +44,34 @@ export function PermissionsSection({ db, save, user }) {
   const [announcementLevel, setAnnouncementLevel] = useState('info');
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
-  // Role Permissions Matrix (Preserved functionality)
-  const [matrix, setMatrix] = useState(() => db?.permissions || {
-    super_admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true },
-    admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true },
-    manager: { payroll: false, attendance: true, deleteEmp: false, approveLeave: true, reports: true },
-    employee: { payroll: false, attendance: false, deleteEmp: false, approveLeave: false, reports: false },
-    recruiter: { payroll: false, attendance: false, deleteEmp: false, approveLeave: false, reports: true },
-    finance: { payroll: true, attendance: false, deleteEmp: false, approveLeave: true, reports: true },
-  });
+  // Role Permissions Matrix (Approve Leaves is strictly locked to Super Admin)
+  const normalizeMatrix = useCallback((raw) => {
+    const base = raw || {
+      super_admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true },
+      admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: false, reports: true },
+      manager: { payroll: false, attendance: true, deleteEmp: false, approveLeave: false, reports: true },
+      employee: { payroll: false, attendance: false, deleteEmp: false, approveLeave: false, reports: false },
+      recruiter: { payroll: false, attendance: false, deleteEmp: false, approveLeave: false, reports: true },
+      finance: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: true },
+    };
+    const next = {};
+    for (const [roleKey, perms] of Object.entries(base)) {
+      next[roleKey] = {
+        ...perms,
+        approveLeave: roleKey === 'super_admin',
+      };
+    }
+    return next;
+  }, []);
+
+  const [matrix, setMatrix] = useState(() => normalizeMatrix(db?.permissions));
 
   const toggleRolePerm = (role, key) => {
-    const updated = {
+    if (key === 'approveLeave') return; // Locked exclusively to Super Admin
+    const updated = normalizeMatrix({
       ...matrix,
       [role]: { ...matrix[role], [key]: !matrix[role][key] },
-    };
+    });
     setMatrix(updated);
     if (typeof save === 'function') save('permissions', updated);
   };
@@ -140,6 +155,7 @@ export function PermissionsSection({ db, save, user }) {
   }, [db?.users]);
 
   useEffect(() => {
+    setSelectedUserIds([]);
     fetchPermissionsData(selectedDate);
   }, [selectedDate, fetchPermissionsData]);
 
@@ -278,6 +294,138 @@ export function PermissionsSection({ db, save, user }) {
     } finally {
       setProcessingId(null);
     }
+  };
+
+  // 2b. MARK ABSENT (SINGLE OR MULTIPLE SELECTED EMPLOYEES)
+  const handleMarkAbsent = (targets) => {
+    const list = Array.isArray(targets) ? targets : targets ? [targets] : [];
+    if (list.length === 0) return;
+    const isMulti = list.length > 1;
+    promptReason({
+      title: isMulti ? `Mark ${list.length} Staff Absent (${selectedDate})` : `Mark Absent (${selectedDate})`,
+      subtitle: isMulti
+        ? `Mark ${list.length} selected employees absent on ${selectedDate}. This will show in their Leaves section & Payroll.`
+        : `Mark ${list[0].name} absent on ${selectedDate}. This will show in their Leaves section & Payroll.`,
+      permissionType: 'mark_absent',
+      employee: isMulti
+        ? { name: `${list.length} Selected Employees`, employee_id: 'MULTI' }
+        : list[0],
+      date: selectedDate,
+      chips: [
+        'Uninformed absence',
+        'No clock-in / offline all day',
+        'Absent without prior approved leave',
+        'Half-shift no-show / management action',
+      ],
+      onConfirm: (reason) => executeMarkAbsent(list, reason),
+    });
+  };
+
+  const executeMarkAbsent = async (list, reason) => {
+    const targetIds = list.map((e) => e.id).filter(Boolean);
+    if (targetIds.length === 0) return;
+    if (list.length === 1) setProcessingId(list[0].id);
+    else setBatchProcessing(true);
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch('/api/admin/permissions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'mark_absent',
+          userIds: targetIds,
+          date: selectedDate,
+          reason,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const idSet = new Set(targetIds.map(String));
+        setEmployees((prev) =>
+          prev.map((e) =>
+            idSet.has(String(e.id))
+              ? {
+                  ...e,
+                  attendance: {
+                    ...e.attendance,
+                    status: 'absent',
+                    check_in_time: null,
+                    check_out_time: null,
+                    is_late: false,
+                    is_absent: true,
+                    is_overridden: false,
+                    note: reason,
+                  },
+                }
+              : e
+          )
+        );
+        if (list.length > 1) setSelectedUserIds([]);
+        notify(data.message || `Marked ${targetIds.length} employee(s) absent for ${selectedDate}`);
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hrms:payroll-sync'));
+        fetchPermissionsData(selectedDate);
+      } else {
+        notify(data.error || 'Failed to mark absent', 'error');
+      }
+    } catch {
+      notify('Network error marking absent', 'error');
+    } finally {
+      setProcessingId(null);
+      setBatchProcessing(false);
+    }
+  };
+
+  const handleBatchMarkPresent = (targets) => {
+    const list = Array.isArray(targets) ? targets : [];
+    if (list.length === 0) return;
+    promptReason({
+      title: `Mark ${list.length} Staff Present (${selectedDate})`,
+      subtitle: `Record on-time attendance for ${list.length} selected employees on ${selectedDate}`,
+      permissionType: 'auto_attendance_ontime',
+      employee: { name: `${list.length} Selected Employees`, employee_id: 'MULTI' },
+      date: selectedDate,
+      chips: [
+        'Reached early, login failed in portal',
+        'Network / System technical glitch',
+        'Management verified on-time attendance',
+      ],
+      onConfirm: async (reason) => {
+        setBatchProcessing(true);
+        try {
+          const token = getAuthToken();
+          const res = await fetch('/api/admin/permissions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              action: 'override_attendance_ontime',
+              userIds: list.map((e) => e.id),
+              date: selectedDate,
+              reason,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            setSelectedUserIds([]);
+            notify(data.message || `Marked ${list.length} employee(s) ON-TIME`);
+            if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hrms:payroll-sync'));
+            fetchPermissionsData(selectedDate);
+          } else {
+            notify(data.error || 'Batch mark present failed', 'error');
+          }
+        } catch {
+          notify('Network error marking selected staff present', 'error');
+        } finally {
+          setBatchProcessing(false);
+        }
+      },
+    });
   };
 
   // 3. 40% PERFORMANCE CLAUSE WAIVER
@@ -532,6 +680,8 @@ export function PermissionsSection({ db, save, user }) {
       const matchRole = filterRole === 'all' || emp.role === filterRole;
       let matchStatus = true;
       if (filterStatus === 'late') matchStatus = emp.attendance?.is_late || emp.attendance?.status === 'late';
+      else if (filterStatus === 'absent') matchStatus = emp.attendance?.status === 'absent' || emp.attendance?.is_absent;
+      else if (filterStatus === 'no_record') matchStatus = !emp.attendance?.status || emp.attendance?.status === 'no_record';
       else if (filterStatus === 'wfh') matchStatus = !!emp.wfh_allowed;
       else if (filterStatus === 'waived') matchStatus = !!emp.clause40_waived;
       else if (filterStatus === 'early') matchStatus = !!emp.early_logout_allowed;
@@ -540,15 +690,41 @@ export function PermissionsSection({ db, save, user }) {
     });
   }, [employees, searchTerm, filterRole, filterStatus]);
 
+  const selectedIdSet = useMemo(() => new Set(selectedUserIds.map(String)), [selectedUserIds]);
+  const selectedEmployeesList = useMemo(
+    () => employees.filter((e) => selectedIdSet.has(String(e.id))),
+    [employees, selectedIdSet]
+  );
+  const allVisibleSelected =
+    filteredEmployees.length > 0 && filteredEmployees.every((e) => selectedIdSet.has(String(e.id)));
+
+  const toggleSelectUser = (empId) => {
+    const idStr = String(empId);
+    setSelectedUserIds((prev) =>
+      prev.includes(idStr) ? prev.filter((id) => id !== idStr) : [...prev, idStr]
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = filteredEmployees.map((e) => String(e.id));
+    if (allVisibleSelected) {
+      const visSet = new Set(visibleIds);
+      setSelectedUserIds((prev) => prev.filter((id) => !visSet.has(id)));
+    } else {
+      setSelectedUserIds((prev) => [...new Set([...prev, ...visibleIds])]);
+    }
+  };
+
   // Aggregate stats
   const stats = useMemo(() => {
     const total = employees.length;
     const wfh = employees.filter(e => e.wfh_allowed).length;
     const late = employees.filter(e => e.attendance?.is_late || e.attendance?.status === 'late').length;
+    const absent = employees.filter(e => e.attendance?.status === 'absent' || e.attendance?.is_absent).length;
     const onTime = employees.filter(e => e.attendance?.status === 'present' && !e.attendance?.is_late).length;
     const waived = employees.filter(e => e.clause40_waived).length;
     const early = employees.filter(e => e.early_logout_allowed).length;
-    return { total, wfh, late, onTime, waived, early };
+    return { total, wfh, late, absent, onTime, waived, early };
   }, [employees]);
 
   // Filtered history records
@@ -608,6 +784,12 @@ export function PermissionsSection({ db, save, user }) {
         return (
           <span style={{ padding: '4px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, background: '#F3E8FF', color: '#7E22CE', border: '1px solid #E9D5FF', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             🛡️ 40% Clause Waived
+          </span>
+        );
+      case 'mark_absent':
+        return (
+          <span style={{ padding: '4px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, background: '#FEE2E2', color: '#991B1B', border: '1px solid #FECACA', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            🚫 Marked Absent
           </span>
         );
       default:
@@ -795,16 +977,22 @@ export function PermissionsSection({ db, save, user }) {
                 {Object.entries(matrix).map(([r, perms]) => (
                   <tr key={r}>
                     <td style={{ fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-primary)' }}>{r}</td>
-                    {['payroll', 'attendance', 'deleteEmp', 'approveLeave', 'reports'].map(k => (
-                      <td key={k} style={{ textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          checked={!!perms[k]}
-                          onChange={() => toggleRolePerm(r, k)}
-                          style={{ cursor: 'pointer', width: 16, height: 16 }}
-                        />
-                      </td>
-                    ))}
+                    {['payroll', 'attendance', 'deleteEmp', 'approveLeave', 'reports'].map(k => {
+                      const isLockedLeave = k === 'approveLeave';
+                      const isChecked = isLockedLeave ? r === 'super_admin' : !!perms[k];
+                      return (
+                        <td key={k} style={{ textAlign: 'center' }}>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            disabled={isLockedLeave}
+                            onChange={() => toggleRolePerm(r, k)}
+                            title={isLockedLeave ? 'Leave approval is locked strictly to Super Admin only' : undefined}
+                            style={{ cursor: isLockedLeave ? 'not-allowed' : 'pointer', width: 16, height: 16, opacity: isLockedLeave ? 0.65 : 1 }}
+                          />
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -839,6 +1027,7 @@ export function PermissionsSection({ db, save, user }) {
                 <option value="early_logout">Early Logout (🚪)</option>
                 <option value="wfh">Work From Home (🏠)</option>
                 <option value="auto_attendance_ontime">Auto Attendance (⚡)</option>
+                <option value="mark_absent">Marked Absent (🚫)</option>
                 <option value="clause_40_waive">40% Clause Waiver (🛡️)</option>
               </select>
 
@@ -1100,9 +1289,11 @@ export function PermissionsSection({ db, save, user }) {
             </div>
 
             <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Late Punches ({selectedDate})</div>
-              <div style={{ fontSize: 26, fontWeight: 900, color: stats.late > 0 ? '#DC2626' : '#10B981', marginTop: 4 }}>{stats.late}</div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Eligible for On-Time Override</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Late / Absent ({selectedDate})</div>
+              <div style={{ fontSize: 26, fontWeight: 900, color: (stats.late + stats.absent) > 0 ? '#DC2626' : '#10B981', marginTop: 4 }}>
+                {stats.late} <span style={{ fontSize: 14, color: '#64748B', fontWeight: 700 }}>/ {stats.absent} abs</span>
+              </div>
+              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Late punch · Marked absent</div>
             </div>
 
             <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 16 }}>
@@ -1146,6 +1337,8 @@ export function PermissionsSection({ db, save, user }) {
                 style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13, background: '#FFFFFF', fontWeight: 600 }}
               >
                 <option value="all">All Statuses</option>
+                <option value="no_record">No Punch Only</option>
+                <option value="absent">Marked Absent Only</option>
                 <option value="late">Late Punch Only</option>
                 <option value="wfh">WFH Allowed Only</option>
                 <option value="waived">40% Clause Waived Only</option>
@@ -1179,21 +1372,112 @@ export function PermissionsSection({ db, save, user }) {
             </div>
           </div>
 
+          {/* MULTI-SELECT BATCH ACTION BAR */}
+          {selectedEmployeesList.length > 0 && (
+            <div
+              style={{
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                borderRadius: 14,
+                padding: '12px 16px',
+                marginBottom: 14,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ background: '#DC2626', color: '#FFFFFF', borderRadius: 99, padding: '3px 10px', fontSize: 12, fontWeight: 800 }}>
+                  {selectedEmployeesList.length} selected
+                </span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#7F1D1D' }}>
+                  {selectedEmployeesList.slice(0, 3).map((e) => e.name).join(', ')}
+                  {selectedEmployeesList.length > 3 ? ` +${selectedEmployeesList.length - 3} more` : ''}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  disabled={batchProcessing}
+                  onClick={() => handleMarkAbsent(selectedEmployeesList)}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    background: '#DC2626',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    cursor: batchProcessing ? 'not-allowed' : 'pointer',
+                    boxShadow: '0 2px 6px rgba(220,38,38,0.28)',
+                  }}
+                >
+                  🚫 Mark Absent ({selectedEmployeesList.length}) · {selectedDate}
+                </button>
+                <button
+                  type="button"
+                  disabled={batchProcessing}
+                  onClick={() => handleBatchMarkPresent(selectedEmployeesList)}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    background: '#10B981',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    cursor: batchProcessing ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  ⚡ Mark Present ({selectedEmployeesList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserIds([])}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: '#FFFFFF',
+                    color: '#475569',
+                    border: '1px solid #CBD5E1',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear Selection
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* MAIN EMPLOYEES PERMISSIONS & OVERRIDES TABLE */}
           <div className="card anim-fadeup" style={{ padding: 0, overflow: 'hidden' }}>
             <div className="tbl-wrap">
               <table className="tbl" style={{ margin: 0 }}>
                 <thead>
                   <tr>
+                    <th style={{ width: 42, textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAllVisible}
+                        aria-label="Select all visible employees"
+                        title="Select / deselect all visible staff"
+                        style={{ width: 16, height: 16, cursor: 'pointer' }}
+                      />
+                    </th>
                     <th style={{ width: 220 }}>Employee</th>
                     <th style={{ width: 130 }}>Role</th>
                     <th style={{ width: 150, textAlign: 'center' }}>
                       Work From Home
                       <div style={{ fontSize: 10, fontWeight: 500, color: '#94A3B8' }}>Remote login</div>
                     </th>
-                    <th style={{ width: 250 }}>
+                    <th style={{ width: 270 }}>
                       Attendance ({selectedDate})
-                      <div style={{ fontSize: 10, fontWeight: 500, color: '#94A3B8' }}>Auto On-Time Override</div>
+                      <div style={{ fontSize: 10, fontWeight: 500, color: '#94A3B8' }}>On-Time Override / Mark Absent</div>
                     </th>
                     <th style={{ width: 190, textAlign: 'center' }}>
                       40% Performance Clause
@@ -1209,26 +1493,37 @@ export function PermissionsSection({ db, save, user }) {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} style={{ padding: 40, textAlign: 'center', color: '#64748B' }}>
+                      <td colSpan={8} style={{ padding: 40, textAlign: 'center', color: '#64748B' }}>
                         Loading staff permissions and attendance records...
                       </td>
                     </tr>
                   ) : filteredEmployees.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ padding: 40, textAlign: 'center', color: '#64748B' }}>
+                      <td colSpan={8} style={{ padding: 40, textAlign: 'center', color: '#64748B' }}>
                         No staff members match the selected criteria.
                       </td>
                     </tr>
                   ) : (
                     filteredEmployees.map((emp) => {
                       const isLate = emp.attendance?.is_late || emp.attendance?.status === 'late';
+                      const isAbsent = emp.attendance?.status === 'absent' || emp.attendance?.is_absent;
                       const isPresent = emp.attendance?.status === 'present';
                       const isOverridden = emp.attendance?.is_overridden;
                       const checkIn = emp.attendance?.check_in_time;
                       const isProcessing = processingId === emp.id;
+                      const isSelected = selectedIdSet.has(String(emp.id));
 
                       return (
-                        <tr key={emp.id}>
+                        <tr key={emp.id} style={isSelected ? { background: '#FEF2F2' } : undefined}>
+                          <td style={{ textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectUser(emp.id)}
+                              aria-label={`Select ${emp.name}`}
+                              style={{ width: 16, height: 16, cursor: 'pointer' }}
+                            />
+                          </td>
                           {/* Employee Info */}
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1289,8 +1584,12 @@ export function PermissionsSection({ db, save, user }) {
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                               <div>
-                                {isLate ? (
-                                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 800, background: '#FEE2E2', color: '#991B1B' }}>
+                                {isAbsent ? (
+                                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 800, background: '#FEE2E2', color: '#991B1B' }} title={emp.attendance?.note || 'Marked Absent'}>
+                                    ● ABSENT
+                                  </span>
+                                ) : isLate ? (
+                                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 800, background: '#FEF3C7', color: '#92400E' }}>
                                     ● LATE {checkIn ? `(${checkIn})` : ''}
                                   </span>
                                 ) : isPresent ? (
@@ -1305,49 +1604,71 @@ export function PermissionsSection({ db, save, user }) {
                                 )}
                               </div>
 
-                              {/* One-Click Action: Change Late to On-Time */}
-                              {isLate ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOverrideOnTime(emp)}
-                                  disabled={isProcessing}
-                                  style={{
-                                    padding: '5px 10px',
-                                    borderRadius: 6,
-                                    fontSize: 11.5,
-                                    fontWeight: 800,
-                                    background: '#10B981',
-                                    color: '#FFFFFF',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    boxShadow: '0 1px 3px rgba(16,185,129,0.3)',
-                                  }}
-                                  title="Employee reached early/on-time but had login failure. Click to change to on-time and remove late deduction."
-                                >
-                                  ⚡ Mark On-Time
-                                </button>
-                              ) : !isPresent ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOverrideOnTime(emp)}
-                                  disabled={isProcessing}
-                                  style={{
-                                    padding: '4px 8px',
-                                    borderRadius: 6,
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    background: '#F1F5F9',
-                                    color: '#334155',
-                                    border: '1px solid #CBD5E1',
-                                    cursor: 'pointer',
-                                  }}
-                                  title="Record on-time attendance for missed clock-in"
-                                >
-                                  + Mark Present
-                                </button>
-                              ) : (
-                                <span style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>✓ Clean</span>
-                              )}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                {isLate ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOverrideOnTime(emp)}
+                                    disabled={isProcessing || batchProcessing}
+                                    style={{
+                                      padding: '5px 10px',
+                                      borderRadius: 6,
+                                      fontSize: 11.5,
+                                      fontWeight: 800,
+                                      background: '#10B981',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                      boxShadow: '0 1px 3px rgba(16,185,129,0.3)',
+                                    }}
+                                    title="Employee reached early/on-time but had login failure. Click to change to on-time and remove late deduction."
+                                  >
+                                    ⚡ Mark On-Time
+                                  </button>
+                                ) : !isPresent ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOverrideOnTime(emp)}
+                                    disabled={isProcessing || batchProcessing}
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: 6,
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      background: '#F1F5F9',
+                                      color: '#334155',
+                                      border: '1px solid #CBD5E1',
+                                      cursor: 'pointer',
+                                    }}
+                                    title="Record on-time attendance for missed clock-in"
+                                  >
+                                    + Mark Present
+                                  </button>
+                                ) : (
+                                  <span style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>✓ Clean</span>
+                                )}
+
+                                {!isAbsent && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMarkAbsent(emp)}
+                                    disabled={isProcessing || batchProcessing}
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: 6,
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      background: '#FEF2F2',
+                                      color: '#DC2626',
+                                      border: '1px solid #FECACA',
+                                      cursor: 'pointer',
+                                    }}
+                                    title="Mark absent on this date (appears in Leaves & Payroll)"
+                                  >
+                                    Mark Absent
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </td>
 
@@ -1485,6 +1806,8 @@ export function PermissionsSection({ db, save, user }) {
                     ? '🏠'
                     : reasonModal.permissionType === 'auto_attendance_ontime'
                     ? '⚡'
+                    : reasonModal.permissionType === 'mark_absent'
+                    ? '🚫'
                     : '🛡️'}
                 </div>
                 <div>

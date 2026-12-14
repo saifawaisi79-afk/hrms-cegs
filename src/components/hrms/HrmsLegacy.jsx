@@ -40,6 +40,7 @@ import { TeamWorkReportModal } from '@/components/recruitment/TeamWorkReportModa
 import {
   allocateLeavePay,
   allocateLeaveRequestForUser,
+  buildMarkedAbsenceDisplayRows,
   calcLeaveBalance,
   countLeaveDays,
   getEmployeeMonthlyLeaveBreakdown,
@@ -71,6 +72,7 @@ import {
   SPECIAL_LOGIN_TIMES,
   getEmployeeMonthlyDeductionBreakdown,
   hasCompanyVisitOnRecord,
+  isBelow40PayrollDeductible,
 } from '@/lib/attendance-policy';
 import { pushHrmsNotification, recordAttendanceWarning } from '@/lib/attendance-warnings-ui';
 import {
@@ -161,11 +163,11 @@ export const SEED_DATA = {
  users:[],
  permissions: {
  super_admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true, onboard: true },
- admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: true, reports: true, onboard: true },
- manager: { payroll: true, attendance: true, deleteEmp: false, approveLeave: true, reports: true, onboard: false },
+ admin: { payroll: true, attendance: true, deleteEmp: true, approveLeave: false, reports: true, onboard: true },
+ manager: { payroll: true, attendance: true, deleteEmp: false, approveLeave: false, reports: true, onboard: false },
  employee: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: false, onboard: false },
  recruiter: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: true, onboard: false },
- finance: { payroll: true, attendance: false, deleteEmp: false, approveLeave: true, reports: true, onboard: false },
+ finance: { payroll: true, attendance: false, deleteEmp: false, approveLeave: false, reports: true, onboard: false },
  },
  departments:[
  {id:1,name:'Executive',code:'EXEC',managerId:null,budget:1000000,color:'var(--accent)'},
@@ -4102,31 +4104,14 @@ export function LeavesPage({ db, save, user }) {
  const [form, setForm] = useState({ type: 'casual', start: '', end: '', reason: '' });
  const [filter, setFilter] = useState('all');
  const [leavesLoading, setLeavesLoading] = useState(true);
+ const [absentRecords, setAbsentRecords] = useState([]);
 
- const getUserPermissionRole = (u) => {
- if (!u) return 'employee';
- if (u.role === 'super_admin') return 'super_admin';
- if (u.role === 'admin') return 'admin';
- const title = (u.title || u.designation || '').toLowerCase();
- if (title.includes('hr')) return 'admin';
- if (title.includes('manager')) return 'manager';
- if (title.includes('recruiter')) return 'recruiter';
- if (title.includes('billing') || title.includes('finance') || title.includes('accounts')) return 'finance';
- return 'employee';
- };
- const currentPermRole = getUserPermissionRole(user);
- const isFinancePortal = user?.role === 'finance' || currentPermRole === 'finance';
- const isAdmin =
- isFinancePortal ||
- ['admin', 'super_admin', 'finance'].includes(user?.role) ||
- Boolean(db.permissions?.[currentPermRole]?.approveLeave) ||
- String(user?.title || user?.designation || '').toLowerCase().includes('hr');
+ // Strictly ONLY Super Admin can approve/reject leaves and view all-staff leave requests
+ const canApproveLeave = String(user?.role || '').toLowerCase() === 'super_admin';
+ const isAdmin = canApproveLeave;
  const canApply = true;
 
- // Load leaves from Mongo so HR sees every pending request (do not wipe existing data)
- useEffect(() => {
- let cancelled = false;
- (async () => {
+ const loadLeavesFromServer = useCallback(async (isCancelledRef = { current: false }) => {
  const token = typeof window !== 'undefined' ? localStorage.getItem('cegs_token') : null;
  if (!token) {
  setLeavesLoading(false);
@@ -4142,10 +4127,13 @@ export function LeavesPage({ db, save, user }) {
  }
  const data = await res.json();
  const rows = Array.isArray(data) ? data : data.leaves || [];
- if (cancelled || !Array.isArray(rows)) {
+ const absRows = Array.isArray(data?.absentRecords) ? data.absentRecords : [];
+ if (isCancelledRef.current) {
  setLeavesLoading(false);
  return;
  }
+ setAbsentRecords(absRows);
+ if (Array.isArray(rows)) {
  const mapped = rows.map((l) => ({
  id: l.id || l._id,
  uid: l.uid || l.user_id,
@@ -4164,26 +4152,61 @@ export function LeavesPage({ db, save, user }) {
  avatar_url: l.avatar_url,
  note: l.rejection_reason || l.note || '',
  }));
- // Merge by id — prefer server, keep any local-only pending that failed to sync
+ // For Super Admin merge by id; for non-super_admin replace with user's authoritative records
+ if (canApproveLeave) {
  const byId = new Map();
  (db.leaves || []).forEach((l) => byId.set(String(l.id), l));
  mapped.forEach((l) => byId.set(String(l.id), { ...(byId.get(String(l.id)) || {}), ...l }));
  save('leaves', [...byId.values()]);
+ } else {
+ save('leaves', mapped);
+ }
+ }
  } catch {}
  setLeavesLoading(false);
- })();
- return () => { cancelled = true; };
  // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [user?.id]);
+ }, [user?.id, canApproveLeave]);
+
+ // Load leaves & absences from Mongo on mount and on payroll/permission sync
+ useEffect(() => {
+ const cancelledRef = { current: false };
+ loadLeavesFromServer(cancelledRef);
+ const onSync = () => loadLeavesFromServer(cancelledRef);
+ if (typeof window !== 'undefined') window.addEventListener('hrms:payroll-sync', onSync);
+ return () => {
+ cancelledRef.current = true;
+ if (typeof window !== 'undefined') window.removeEventListener('hrms:payroll-sync', onSync);
+ };
+ }, [loadLeavesFromServer]);
+
+ // Merge db.attendance with fresh absentRecords fetched from /api/leaves
+ const mergedAttendanceForLeaves = useMemo(() => {
+ const byKey = new Map();
+ (db.attendance || []).forEach((a) => {
+ const uid = String(a?.uid || a?.user_id || '');
+ const dt = String(a?.date || '').slice(0, 10);
+ if (uid && dt) byKey.set(`${uid}|${dt}`, a);
+ });
+ (absentRecords || []).forEach((a) => {
+ const uid = String(a?.uid || a?.user_id || '');
+ const dt = String(a?.date || '').slice(0, 10);
+ if (uid && dt && !byKey.has(`${uid}|${dt}`)) {
+ byKey.set(`${uid}|${dt}`, a);
+ }
+ });
+ return [...byKey.values()];
+ }, [db.attendance, absentRecords]);
 
  const leaveTargetDate = form.start && /^\d{4}-\d{2}-\d{2}/.test(form.start)
  ? new Date(`${form.start.slice(0, 10)}T00:00:00`)
  : new Date();
+ const myAuthUser = (db.users || []).find((u) => String(u.id || u._id) === String(user?.id)) || user;
  const balance = calcLeaveBalance(
  db.leaves || [],
  user?.id,
  leaveTargetDate,
- user?.joining_date || user?.joined
+ myAuthUser?.joining_date || user?.joining_date || user?.joined,
+ mergedAttendanceForLeaves
  );
 
  const previewDays = countLeaveDays(form.start, form.end);
@@ -4253,8 +4276,8 @@ export function LeavesPage({ db, save, user }) {
  setForm({ type: 'casual', start: '', end: '', reason: '' });
  const msg =
  (entry.unpaidDays || 0) > 0
- ? `Leave submitted: ${entry.paidDays} paid + ${entry.unpaidDays} unpaid day(s). HR can approve it now.`
- : `Leave submitted: ${entry.paidDays} paid day(s). HR can approve it now.`;
+ ? `Leave submitted: ${entry.paidDays} paid + ${entry.unpaidDays} unpaid day(s). Sent to Super Admin for approval.`
+ : `Leave submitted: ${entry.paidDays} paid day(s). Sent to Super Admin for approval.`;
  alert(msg);
  } catch {
  alert('Network error while submitting leave.');
@@ -4262,6 +4285,10 @@ export function LeavesPage({ db, save, user }) {
  };
 
  const decide = async (id, status) => {
+ if (!canApproveLeave) {
+ alert('Only Super Admin can approve or reject leave requests.');
+ return;
+ }
  const note = status === 'rejected' ? prompt('Rejection reason:') : null;
  if (status === 'rejected' && note === null) return;
  const token = typeof window !== 'undefined' ? localStorage.getItem('cegs_token') : null;
@@ -4310,9 +4337,25 @@ export function LeavesPage({ db, save, user }) {
  };
 
  const myLeaves = (db.leaves || []).filter((l) => String(l.uid) === String(user.id));
- const list = (isAdmin ? db.leaves || [] : myLeaves).filter(
- (l) => filter === 'all' || l.status === filter
+ const formalScopeLeaves = canApproveLeave ? (db.leaves || []) : myLeaves;
+ const absenceRows = buildMarkedAbsenceDisplayRows({
+ attendanceRecords: mergedAttendanceForLeaves,
+ leaves: db.leaves || [],
+ users: db.users || [],
+ userId: user?.id,
+ canViewAll: canApproveLeave,
+ });
+ const myAbsenceRows = absenceRows.filter((a) => String(a.uid) === String(user?.id));
+ const currentYm = formatInOfficeTz().date.slice(0, 7);
+ const myAbsencesThisMonth = myAbsenceRows.filter((a) => String(a.start || '').startsWith(currentYm));
+ const allCombined = [...formalScopeLeaves, ...absenceRows].sort((a, b) =>
+ String(b.start || b.applied || '').localeCompare(String(a.start || a.applied || ''))
  );
+ const list = filter === 'absent'
+ ? absenceRows
+ : filter === 'all'
+ ? allCombined
+ : formalScopeLeaves.filter((l) => l.status === filter);
 
  const monthName = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
@@ -4343,7 +4386,7 @@ export function LeavesPage({ db, save, user }) {
  value: balance.available,
  hint: balance.carryForwardEnabled
  ? `Carry-in ${balance.carryIn} · pool ${balance.thisMonthPool} · unpaid ${balance.unpaidUsed + balance.pendingUnpaid}`
- : `${balance.thisMonthPaidUsed ?? 0} of ${PAID_LEAVES_PER_MONTH} paid used this month · ${balance.unpaidUsed + balance.pendingUnpaid} unpaid`,
+ : `${balance.thisMonthPaidUsed ?? 0} of ${PAID_LEAVES_PER_MONTH} paid used this month · ${balance.unpaidUsed + balance.pendingUnpaid} unpaid${(balance.thisMonthAbsentCount || 0) > 0 ? ` (${balance.thisMonthAbsentCount} absent)` : ''}`,
  c: '#F59E0B',
  tot: null,
  used: null,
@@ -4372,7 +4415,7 @@ export function LeavesPage({ db, save, user }) {
  border: '1px solid #BFDBFE',
  borderRadius: 14,
  padding: '12px 16px',
- marginBottom: 18,
+ marginBottom: 14,
  fontSize: 13,
  color: '#1E40AF',
  fontWeight: 600,
@@ -4380,12 +4423,32 @@ export function LeavesPage({ db, save, user }) {
  >
  Policy: You receive <strong>{PAID_LEAVES_PER_MONTH} paid leave days every calendar month</strong> (from the{' '}
  <strong>3rd leave or unapproved absence onward</strong> in a month, salary deduction applies at full-day rate).{' '}
+ {!canApproveLeave && <>Leave requests are reviewed &amp; approved exclusively by <strong>Super Admin</strong>.{' '}</>}
  {balance.carryForwardEnabled ? (
  <>Unused monthly days carry forward within <strong>{new Date().getFullYear()}</strong> (annual cap {CASUAL_ANNUAL} Casual + {SICK_ANNUAL} Sick).</>
  ) : (
  <>Carry-forward applies starting <strong>Jan {CARRY_FORWARD_START_YEAR}</strong> with the new calendar year and fresh leave balance (no carry-forward in 2026).</>
  )}
  </div>
+
+ {myAbsencesThisMonth.length > 0 && (
+ <div
+ style={{
+ background: '#FEF2F2',
+ border: '1px solid #FECACA',
+ borderRadius: 14,
+ padding: '12px 16px',
+ marginBottom: 18,
+ fontSize: 13,
+ color: '#991B1B',
+ fontWeight: 700,
+ }}
+ >
+ Attendance Notice: You have been marked absent on{' '}
+ <strong>{myAbsencesThisMonth.map((a) => formatDateDMY(a.start)).join(', ')}</strong>{' '}
+ this month ({myAbsencesThisMonth.length} {myAbsencesThisMonth.length === 1 ? 'day' : 'days'}). These dates are counted in your monthly leave pool &amp; payroll.
+ </div>
+ )}
 
  <div className="r-grid-3" style={{ marginBottom: 24 }}>
  {balanceCards.map((b) => (
@@ -4412,12 +4475,14 @@ export function LeavesPage({ db, save, user }) {
 
  <div className="card">
  <div className="tabs-bar">
- {['all', 'pending', 'approved', 'rejected'].map((f) => (
+ {['all', 'absent', 'pending', 'approved', 'rejected'].map((f) => (
  <button key={f} className={`tab-btn ${filter === f ? 'active' : ''}`} onClick={() => setFilter(f)}>
- {f.charAt(0).toUpperCase() + f.slice(1)}{' '}
+ {f === 'absent' ? 'Marked Absent' : f.charAt(0).toUpperCase() + f.slice(1)}{' '}
  {f !== 'all' && (
  <span style={{ fontSize: 11, marginLeft: 4, opacity: 0.7 }}>
- ({(isAdmin ? db.leaves || [] : myLeaves).filter((l) => l.status === f).length})
+ ({f === 'absent'
+ ? absenceRows.length
+ : formalScopeLeaves.filter((l) => l.status === f).length})
  </span>
  )}
  </button>
@@ -4475,8 +4540,8 @@ export function LeavesPage({ db, save, user }) {
  </div>
  </td>
  <td>
- <span className="badge b-info" style={{ textTransform: 'capitalize' }}>
- {l.type === 'vacation' ? 'Sick Leave' : l.type === 'personal' ? 'Casual Leave' : `${l.type} Leave`}
+ <span className={`badge ${l.isAbsence ? 'b-error' : 'b-info'}`} style={{ textTransform: 'capitalize' }}>
+ {l.isAbsence ? 'Absent' : l.type === 'vacation' ? 'Sick Leave' : l.type === 'personal' ? 'Casual Leave' : `${l.type} Leave`}
  </span>
  </td>
  <td style={{ fontSize: 13, fontWeight: 600 }}>{l.start}</td>
@@ -4486,24 +4551,34 @@ export function LeavesPage({ db, save, user }) {
  </td>
  <td>
  <span className={`badge ${payBadge}`} style={{ fontSize: 11 }}>
- {payTypeLabel(l)}
+ {l.isAbsence
+ ? (l.payType === 'unpaid' ? `Unpaid (-₹${Number(l.deductionAmount || 0).toLocaleString()})` : 'Paid Allowance (₹0)')
+ : payTypeLabel(l)}
  </span>
  </td>
- <td style={{ fontSize: 13, maxWidth: 220, color: 'var(--text-secondary)' }}>{l.reason}</td>
+ <td style={{ fontSize: 13, maxWidth: 240, color: l.isAbsence ? '#991B1B' : 'var(--text-secondary)', fontWeight: l.isAbsence ? 600 : 400 }}>
+ {l.isAbsence
+ ? (String(l.uid) === String(user?.id)
+ ? `You were marked absent on ${formatDateDMY(l.start)}${l.reason ? ` — ${l.reason}` : ''}`
+ : `Absent on ${formatDateDMY(l.start)}${l.reason ? ` — ${l.reason}` : ''}`)
+ : l.reason}
+ </td>
  <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{l.applied}</td>
  <td>
  <span
  className={`badge ${
- l.status === 'approved' ? 'b-success' : l.status === 'rejected' ? 'b-error' : 'b-pending'
+ l.status === 'approved' ? 'b-success' : (l.status === 'rejected' || l.status === 'absent') ? 'b-error' : 'b-pending'
  }`}
  >
  <span className="badge-dot" />
- {l.status}
+ {l.status === 'absent' ? 'Absent' : l.status}
  </span>
  </td>
- {isAdmin && (
+ {canApproveLeave && (
  <td>
- {l.status === 'pending' ? (
+ {l.isAbsence ? (
+ <span style={{ fontSize: 11.5, fontWeight: 700, color: '#991B1B' }}>Attendance Absent</span>
+ ) : l.status === 'pending' ? (
  <div style={{ display: 'flex', gap: 5 }}>
  <button className="btn btn-xs btn-green" onClick={() => decide(l.id, 'approved')}>
  <IC n="check" s={11} /> Approve
@@ -5948,7 +6023,11 @@ export function PayrollPage({ db, save, user, setView }) {
       const overtime = Number(saved.overtime) || 0;
       const bonus = Number(saved.bonus) || 0;
       const live = buildPayParts(emp, selectedMonthNum, selectedYearNum);
-      const hasLiveWarnings = live.attendanceWarnings > 0 || Number(saved.attendanceWarnings ?? saved.attendance_warnings ?? 0) > 0;
+      const hasLiveWarnings =
+        live.attendanceWarnings > 0 ||
+        (live.performanceNoticesCount || 0) > 0 ||
+        (db.attendanceWarnings || []).length > 0 ||
+        Number(saved.attendanceWarnings ?? saved.attendance_warnings ?? 0) > 0;
       const savedLeaveDed = Number(saved.leaveDeduction ?? saved.leave_deduction) || 0;
       const attendancePenalty = hasLiveWarnings
         ? live.attendancePenalty
@@ -6345,6 +6424,7 @@ export function PayrollPage({ db, save, user, setView }) {
               profileUser?.joining_date || profileUser?.joined
             );
             const combinedMyDeduction = myBreakdown.totalDeduction + myLeaveBreakdown.totalDeduction;
+            const myPerfNotices = myBreakdown.performanceNotices || [];
             return (
               <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 18, padding: 18, boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
@@ -6361,6 +6441,11 @@ export function PayrollPage({ db, save, user, setView }) {
                     <span style={{ background: '#F1F5F9', color: '#334155', padding: '4px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700 }}>
                       Total Breaches: {myBreakdown.totalWarnings}
                     </span>
+                    {myPerfNotices.length > 0 && (
+                      <span style={{ background: '#F3E8FF', color: '#7E22CE', padding: '4px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700 }}>
+                        &lt;40% Target Alerts: {myPerfNotices.length}
+                      </span>
+                    )}
                     <span style={{ background: '#ECFDF5', color: '#059669', padding: '4px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700 }}>
                       Paid Off: {myLeaveBreakdown.paidLeaveDays} / {myLeaveBreakdown.paidQuota}
                     </span>
@@ -6373,7 +6458,7 @@ export function PayrollPage({ db, save, user, setView }) {
                   </div>
                 </div>
 
-                {myBreakdown.items.length === 0 && myLeaveBreakdown.items.length === 0 ? (
+                {myBreakdown.items.length === 0 && myPerfNotices.length === 0 && myLeaveBreakdown.items.length === 0 ? (
                   <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 12, padding: '12px 16px', color: '#166534', fontSize: 12.5, fontWeight: 650, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span>✨</span>
                     <span>Clean record! You have zero attendance warnings, zero unpaid leaves/absences, and no deductions for this month.</span>
@@ -6381,7 +6466,7 @@ export function PayrollPage({ db, save, user, setView }) {
                 ) : (
                   <>
                     {myBreakdown.items.length > 0 && (
-                      <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: 12, marginBottom: myLeaveBreakdown.items.length > 0 ? 14 : 0 }}>
+                      <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: 12, marginBottom: (myPerfNotices.length > 0 || myLeaveBreakdown.items.length > 0) ? 14 : 0 }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                           <thead>
                             <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B' }}>
@@ -6396,7 +6481,7 @@ export function PayrollPage({ db, save, user, setView }) {
                           <tbody>
                             {myBreakdown.items.map(item => (
                               <tr key={item.index} style={{ borderBottom: '1px solid #F1F5F9', background: item.isDeducted ? '#FEF2F2' : '#FFFFFF' }}>
-                                <td style={{ padding: '8px 10px', fontWeight: 700, color: item.isDeducted ? '#DC2626' : '#64748B' }}>{item.warningNum}</td>
+                                <td style={{ padding: '8px 10px', fontWeight: 700, color: item.isDeducted ? '#DC2626' : '#64748B' }}>{item.warningNum || item.index}</td>
                                 <td style={{ padding: '8px 10px', fontWeight: 700, whiteSpace: 'nowrap', color: '#1E293B' }}>{formatDateDMY(item.date)}</td>
                                 <td style={{ padding: '8px 10px' }}>
                                   <span style={{ background: item.typeBg, color: item.typeColor, padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: 11 }}>
@@ -6410,6 +6495,46 @@ export function PayrollPage({ db, save, user, setView }) {
                                 <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: item.isDeducted ? '#DC2626' : '#64748B' }}>
                                   {item.isDeducted ? `-₹${item.deductionAmount.toLocaleString()}` : '₹0'}
                                 </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    {myPerfNotices.length > 0 && (
+                      <div style={{ overflowX: 'auto', border: '1px solid #E9D5FF', borderRadius: 12, marginBottom: myLeaveBreakdown.items.length > 0 ? 14 : 0, background: '#FAF5FF' }}>
+                        <div style={{ padding: '9px 12px', borderBottom: '1px solid #E9D5FF', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <span style={{ fontSize: 12, fontWeight: 800, color: '#6B21A8' }}>
+                            Daily Target &lt;40% Performance Notices ({myPerfNotices.length})
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: '#7E22CE' }}>
+                            Tracked for daily performance accountability · ₹0 salary deduction from Dec 2026
+                          </span>
+                        </div>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, background: '#FFFFFF' }}>
+                          <thead>
+                            <tr style={{ background: '#FAF5FF', borderBottom: '1px solid #E9D5FF', textAlign: 'left', color: '#6B21A8' }}>
+                              <th style={{ padding: '8px 10px' }}>#</th>
+                              <th style={{ padding: '8px 10px' }}>Date</th>
+                              <th style={{ padding: '8px 10px' }}>Performance Breach</th>
+                              <th style={{ padding: '8px 10px' }}>Target Score Details</th>
+                              <th style={{ padding: '8px 10px' }}>Status</th>
+                              <th style={{ padding: '8px 10px', textAlign: 'right' }}>Cut</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {myPerfNotices.map(item => (
+                              <tr key={`perf-${item.index}-${item.date}`} style={{ borderBottom: '1px solid #F3E8FF' }}>
+                                <td style={{ padding: '8px 10px', fontWeight: 700, color: '#7E22CE' }}>{item.index}</td>
+                                <td style={{ padding: '8px 10px', fontWeight: 700, whiteSpace: 'nowrap', color: '#1E293B' }}>{formatDateDMY(item.date)}</td>
+                                <td style={{ padding: '8px 10px' }}>
+                                  <span style={{ background: item.typeBg, color: item.typeColor, padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: 11 }}>
+                                    {item.typeLabel}
+                                  </span>
+                                </td>
+                                <td style={{ padding: '8px 10px', color: '#334155', fontWeight: 500 }}>{item.note}</td>
+                                <td style={{ padding: '8px 10px', fontWeight: 700, color: '#7E22CE' }}>{item.statusLabel}</td>
+                                <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#64748B' }}>₹0</td>
                               </tr>
                             ))}
                           </tbody>
@@ -11557,10 +11682,14 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
     } catch { return; }
     const pt = personalSubjectPerf.targets;
     const noteText = `Daily performance ${personalSubjectPerf.pct}% (${personalSubjectPerf.calls}/${pt.calls} calls, ${personalSubjectPerf.itvs}/${pt.itvs} itv, ${personalSubjectPerf.walks}/${pt.walks} walkins, ${personalSubjectPerf.sels}/${pt.sels} sel, ${personalSubjectPerf.jnds}/${pt.jnds} joined — below 40% target)`;
+    const [sy, sm] = String(sheetDate).split('-').map(Number);
+    const has40SalaryCut = isBelow40PayrollDeductible(sm, sy);
     pushHrmsNotification(save, db, {
       to: user.id,
       title: 'Daily Performance <40% Warning',
-      msg: `Your day performance is ${personalSubjectPerf.pct}% (below 40%). First 2 warnings in a month have no deduction; half-day deduction starts from 3rd warning.`,
+      msg: has40SalaryCut
+        ? `Your day performance is ${personalSubjectPerf.pct}% (below 40%). First 2 warnings in a month have no deduction; half-day deduction starts from 3rd warning.`
+        : `Your day performance is ${personalSubjectPerf.pct}% (below 40%). Logged on your Personal Payroll performance tracker — please meet your daily targets.`,
       type: 'Targets',
       dedupeKey: `perf40:${user.id}:${sheetDate}`,
     });

@@ -10,6 +10,7 @@ import {
 } from '@/components/hrms/HrmsLegacy';
 import { GlobalMessengerModal } from '@/components/chat/GlobalMessengerModal';
 import { MessengerNotificationToast } from '@/components/chat/MessengerNotificationToast';
+import { SuperAdminRequiredActionsModal } from '@/components/admin/SuperAdminRequiredActionsModal';
 import {
   ShiftReverseStopwatch,
   getShiftHours,
@@ -541,6 +542,10 @@ export function AppShell({ children }) {
         onOpenChatWithUser={openChatWithUser}
         onOpenChatWithGroup={openChatWithGroup}
       />
+
+      {String(user?.role || '').toLowerCase() === 'super_admin' && (
+        <SuperAdminRequiredActionsModal user={user} />
+      )}
     </div>
   );
 }
