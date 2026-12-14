@@ -4105,6 +4105,8 @@ export function LeavesPage({ db, save, user }) {
  const [filter, setFilter] = useState('all');
  const [leavesLoading, setLeavesLoading] = useState(true);
  const [absentRecords, setAbsentRecords] = useState([]);
+ const [selectedUserFilter, setSelectedUserFilter] = useState('ALL');
+ const [showAllUserBalances, setShowAllUserBalances] = useState(true);
 
  // Strictly ONLY Super Admin can approve/reject leaves and view all-staff leave requests
  const canApproveLeave = String(user?.role || '').toLowerCase() === 'super_admin';
@@ -4200,12 +4202,61 @@ export function LeavesPage({ db, save, user }) {
  const leaveTargetDate = form.start && /^\d{4}-\d{2}-\d{2}/.test(form.start)
  ? new Date(`${form.start.slice(0, 10)}T00:00:00`)
  : new Date();
+ const staffRosterForLeaves = useMemo(() => {
+ if (!canApproveLeave) return [];
+ return (db.users || [])
+ .filter((u) => String(u.role || '').toLowerCase() !== 'super_admin' && (['active', 'on_leave'].includes(u.status) || !u.status))
+ .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+ }, [db.users, canApproveLeave]);
+
+ const allUsersLeaveSummaries = useMemo(() => {
+ if (!canApproveLeave) return [];
+ const nowDt = new Date();
+ return staffRosterForLeaves.map((u) => {
+ const uidStr = String(u.id || u._id || '');
+ const b = calcLeaveBalance(
+ db.leaves || [],
+ uidStr,
+ nowDt,
+ u.joining_date || u.joined,
+ mergedAttendanceForLeaves
+ );
+ const pendingCount = (db.leaves || []).filter(
+ (l) => String(l.uid) === uidStr && l.status === 'pending'
+ ).length;
+ return {
+ uid: uidStr,
+ name: u.name || 'Employee',
+ employeeId: u.employee_id || u.eid || 'EMP',
+ designation: u.designation || u.title || 'Staff',
+ avatar: u.avatar_url || u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(u.name || 'Staff')}`,
+ casualRemaining: b.casualRemaining,
+ casualUsed: b.casualUsed + b.casualPending,
+ sickRemaining: b.sickRemaining,
+ sickUsed: b.sickUsed + b.sickPending,
+ totalRemaining: b.casualRemaining + b.sickRemaining,
+ monthlyAvailable: b.available,
+ monthlyPool: b.thisMonthPool,
+ monthlyPaidUsed: b.thisMonthPaidUsed ?? 0,
+ monthlyUnpaidUsed: b.thisMonthUnpaidUsed ?? 0,
+ monthlyAbsentCount: b.thisMonthAbsentCount ?? 0,
+ pendingCount,
+ balance: b,
+ };
+ });
+ }, [canApproveLeave, staffRosterForLeaves, db.leaves, mergedAttendanceForLeaves]);
+
+ const activeUserFilterId = canApproveLeave && selectedUserFilter !== 'ALL' ? String(selectedUserFilter) : null;
+ const selectedSubjectUser = activeUserFilterId
+ ? (db.users || []).find((u) => String(u.id || u._id) === activeUserFilterId)
+ : null;
  const myAuthUser = (db.users || []).find((u) => String(u.id || u._id) === String(user?.id)) || user;
+ const balanceSubjectUser = selectedSubjectUser || myAuthUser;
  const balance = calcLeaveBalance(
  db.leaves || [],
- user?.id,
+ balanceSubjectUser?.id || balanceSubjectUser?._id || user?.id,
  leaveTargetDate,
- myAuthUser?.joining_date || user?.joining_date || user?.joined,
+ balanceSubjectUser?.joining_date || balanceSubjectUser?.joined,
  mergedAttendanceForLeaves
  );
 
@@ -4337,17 +4388,23 @@ export function LeavesPage({ db, save, user }) {
  };
 
  const myLeaves = (db.leaves || []).filter((l) => String(l.uid) === String(user.id));
- const formalScopeLeaves = canApproveLeave ? (db.leaves || []) : myLeaves;
- const absenceRows = buildMarkedAbsenceDisplayRows({
+ const formalScopeLeaves = canApproveLeave
+ ? (activeUserFilterId ? (db.leaves || []).filter((l) => String(l.uid) === activeUserFilterId) : (db.leaves || []))
+ : myLeaves;
+ const rawAbsenceRows = buildMarkedAbsenceDisplayRows({
  attendanceRecords: mergedAttendanceForLeaves,
  leaves: db.leaves || [],
  users: db.users || [],
- userId: user?.id,
- canViewAll: canApproveLeave,
+ userId: activeUserFilterId || user?.id,
+ canViewAll: canApproveLeave && !activeUserFilterId,
  });
- const myAbsenceRows = absenceRows.filter((a) => String(a.uid) === String(user?.id));
+ const absenceRows = activeUserFilterId
+ ? rawAbsenceRows.filter((a) => String(a.uid) === activeUserFilterId)
+ : rawAbsenceRows;
+ const subjectNoticeUid = activeUserFilterId || (!isOversightOnly(user) ? String(user?.id || '') : '');
+ const subjectAbsenceRows = subjectNoticeUid ? absenceRows.filter((a) => String(a.uid) === subjectNoticeUid) : [];
  const currentYm = formatInOfficeTz().date.slice(0, 7);
- const myAbsencesThisMonth = myAbsenceRows.filter((a) => String(a.start || '').startsWith(currentYm));
+ const myAbsencesThisMonth = subjectAbsenceRows.filter((a) => String(a.start || '').startsWith(currentYm));
  const allCombined = [...formalScopeLeaves, ...absenceRows].sort((a, b) =>
  String(b.start || b.applied || '').localeCompare(String(a.start || a.applied || ''))
  );
@@ -4409,6 +4466,60 @@ export function LeavesPage({ db, save, user }) {
  )}
  </PageHdr>
 
+ {canApproveLeave && (
+ <div
+ className="card"
+ style={{
+ padding: '12px 16px',
+ marginBottom: 14,
+ display: 'flex',
+ justifyContent: 'space-between',
+ alignItems: 'center',
+ flexWrap: 'wrap',
+ gap: 10,
+ }}
+ >
+ <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1 }}>
+ <label style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
+ User Filter:
+ </label>
+ <select
+ className="form-input filter-control"
+ value={selectedUserFilter}
+ onChange={(e) => setSelectedUserFilter(e.target.value)}
+ style={{ minWidth: 240, maxWidth: 340, fontWeight: 700, fontSize: 13 }}
+ aria-label="Filter leave management by user"
+ >
+ <option value="ALL">All Users ({allUsersLeaveSummaries.length} staff · Remaining Leaves)</option>
+ {staffRosterForLeaves.map((u) => (
+ <option key={u.id || u._id} value={String(u.id || u._id)}>
+ {u.name} ({u.employee_id || u.eid || 'EMP'})
+ </option>
+ ))}
+ </select>
+ {selectedUserFilter !== 'ALL' && (
+ <button
+ type="button"
+ className="btn btn-sm btn-ghost"
+ onClick={() => setSelectedUserFilter('ALL')}
+ style={{ fontWeight: 800, fontSize: 12 }}
+ >
+ Show All Users
+ </button>
+ )}
+ </div>
+
+ <button
+ type="button"
+ className="btn btn-sm btn-secondary"
+ onClick={() => setShowAllUserBalances((v) => !v)}
+ style={{ fontWeight: 800, fontSize: 12 }}
+ >
+ {showAllUserBalances ? 'Hide Remaining Leaves Table' : 'Show Remaining Leaves Table'} ({allUsersLeaveSummaries.length})
+ </button>
+ </div>
+ )}
+
  <div
  style={{
  background: '#EFF6FF',
@@ -4444,18 +4555,21 @@ export function LeavesPage({ db, save, user }) {
  fontWeight: 700,
  }}
  >
- Attendance Notice: You have been marked absent on{' '}
+ Attendance Notice: {selectedSubjectUser ? `${selectedSubjectUser.name} has` : 'You have'} been marked absent on{' '}
  <strong>{myAbsencesThisMonth.map((a) => formatDateDMY(a.start)).join(', ')}</strong>{' '}
- this month ({myAbsencesThisMonth.length} {myAbsencesThisMonth.length === 1 ? 'day' : 'days'}). These dates are counted in your monthly leave pool &amp; payroll.
+ this month ({myAbsencesThisMonth.length} {myAbsencesThisMonth.length === 1 ? 'day' : 'days'}). These dates are counted in {selectedSubjectUser ? 'their' : 'your'} monthly leave pool &amp; payroll.
  </div>
  )}
 
+ {(!canApproveLeave || selectedUserFilter !== 'ALL') && (
  <div className="r-grid-3" style={{ marginBottom: 24 }}>
  {balanceCards.map((b) => (
  <div key={b.l} className="card" style={{ padding: 22 }}>
  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, alignItems: 'flex-start' }}>
  <div>
- <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary)' }}>{b.l}</div>
+ <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary)' }}>
+ {b.l}{selectedSubjectUser ? ` · ${selectedSubjectUser.name}` : ''}
+ </div>
  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{b.sub}</div>
  </div>
  <div style={{ fontFamily: 'Outfit', fontSize: 28, fontWeight: 900, color: b.c }}>{b.value}</div>
@@ -4472,6 +4586,108 @@ export function LeavesPage({ db, save, user }) {
  </div>
  ))}
  </div>
+ )}
+
+ {canApproveLeave && showAllUserBalances && (
+ <div className="card" style={{ marginBottom: 20, padding: 0, overflow: 'hidden' }}>
+ <div style={{ padding: '14px 18px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+ <div>
+ <div style={{ fontWeight: 900, fontSize: 15, color: '#0F172A' }}>
+ All Users · Remaining Leaves Overview ({monthName})
+ </div>
+ <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+ Casual ({CASUAL_ANNUAL}/yr), Sick ({SICK_ANNUAL}/yr), and Monthly Paid Pool ({PAID_LEAVES_PER_MONTH}/mo) remaining for all staff — click any employee to filter requests
+ </div>
+ </div>
+ <span className="badge b-info" style={{ fontSize: 11.5 }}>{allUsersLeaveSummaries.length} Active Staff</span>
+ </div>
+ <div className="tbl-wrap">
+ <table className="tbl" style={{ margin: 0 }}>
+ <thead>
+ <tr>
+ <th>Employee</th>
+ <th style={{ textAlign: 'center' }}>Casual Remaining ({CASUAL_ANNUAL})</th>
+ <th style={{ textAlign: 'center' }}>Sick Remaining ({SICK_ANNUAL})</th>
+ <th style={{ textAlign: 'center' }}>Total Annual Left ({ANNUAL_TOTAL})</th>
+ <th style={{ textAlign: 'center' }}>Monthly Paid Pool ({PAID_LEAVES_PER_MONTH})</th>
+ <th style={{ textAlign: 'center' }}>Unpaid / Absent</th>
+ <th style={{ textAlign: 'center' }}>Pending</th>
+ <th style={{ textAlign: 'right' }}>Filter</th>
+ </tr>
+ </thead>
+ <tbody>
+ {allUsersLeaveSummaries.map((row) => {
+ const isFocused = String(selectedUserFilter) === String(row.uid);
+ return (
+ <tr
+ key={row.uid}
+ onClick={() => setSelectedUserFilter(isFocused ? 'ALL' : row.uid)}
+ style={{ cursor: 'pointer', background: isFocused ? '#EFF6FF' : undefined }}
+ >
+ <td>
+ <div className="emp-cell">
+ <img src={row.avatar} className="tbl-av" alt="" />
+ <div>
+ <div style={{ fontWeight: 700, fontSize: 13 }}>{row.name}</div>
+ <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{row.employeeId} · {row.designation}</div>
+ </div>
+ </div>
+ </td>
+ <td style={{ textAlign: 'center' }}>
+ <span style={{ fontWeight: 900, fontSize: 14, color: row.casualRemaining > 0 ? '#059669' : '#DC2626' }}>{row.casualRemaining}</span>
+ <span style={{ fontSize: 11, color: '#64748B', marginLeft: 4 }}>left ({row.casualUsed} used)</span>
+ </td>
+ <td style={{ textAlign: 'center' }}>
+ <span style={{ fontWeight: 900, fontSize: 14, color: row.sickRemaining > 0 ? '#2563EB' : '#DC2626' }}>{row.sickRemaining}</span>
+ <span style={{ fontSize: 11, color: '#64748B', marginLeft: 4 }}>left ({row.sickUsed} used)</span>
+ </td>
+ <td style={{ textAlign: 'center' }}>
+ <span className={`badge ${row.totalRemaining > 4 ? 'b-success' : row.totalRemaining > 0 ? 'b-pending' : 'b-error'}`} style={{ fontWeight: 800 }}>
+ {row.totalRemaining} / {ANNUAL_TOTAL} left
+ </span>
+ </td>
+ <td style={{ textAlign: 'center' }}>
+ <span style={{ fontWeight: 800, color: row.monthlyAvailable > 0 ? '#D97706' : '#DC2626' }}>
+ {row.monthlyAvailable} left
+ </span>
+ <span style={{ fontSize: 11, color: '#64748B', marginLeft: 4 }}>({row.monthlyPaidUsed}/{row.monthlyPool} used)</span>
+ </td>
+ <td style={{ textAlign: 'center' }}>
+ {row.monthlyUnpaidUsed > 0 || row.monthlyAbsentCount > 0 ? (
+ <span className="badge b-error" style={{ fontSize: 11 }}>
+ {row.monthlyUnpaidUsed} unpaid{row.monthlyAbsentCount > 0 ? ` (${row.monthlyAbsentCount} abs)` : ''}
+ </span>
+ ) : (
+ <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>0</span>
+ )}
+ </td>
+ <td style={{ textAlign: 'center' }}>
+ {row.pendingCount > 0 ? (
+ <span className="badge b-pending">{row.pendingCount} pending</span>
+ ) : (
+ <span style={{ fontSize: 12, color: '#94A3B8' }}>0</span>
+ )}
+ </td>
+ <td style={{ textAlign: 'right' }}>
+ <button
+ type="button"
+ className={`btn btn-xs ${isFocused ? 'btn-dark' : 'btn-ghost'}`}
+ onClick={(e) => {
+ e.stopPropagation();
+ setSelectedUserFilter(isFocused ? 'ALL' : row.uid);
+ }}
+ >
+ {isFocused ? 'Showing ✓' : 'View'}
+ </button>
+ </td>
+ </tr>
+ );
+ })}
+ </tbody>
+ </table>
+ </div>
+ </div>
+ )}
 
  <div className="card">
  <div className="tabs-bar">
@@ -5885,6 +6101,7 @@ export function PayrollPage({ db, save, user, setView }) {
       deductions,
       attendancePenalty,
       attendanceWarnings: b.totalWarnings,
+      performanceNoticesCount: b.performanceNoticesCount || 0,
       halfDaysCut: b.halfDaysCut,
       unpaidLeaveDays: lb.unpaidLeaveDays,
       leaveDeduction,
@@ -6508,7 +6725,7 @@ export function PayrollPage({ db, save, user, setView }) {
                             Daily Target &lt;40% Performance Notices ({myPerfNotices.length})
                           </span>
                           <span style={{ fontSize: 11, fontWeight: 700, color: '#7E22CE' }}>
-                            Tracked for daily performance accountability · ₹0 salary deduction from Dec 2026
+                            Tracked for daily performance accountability · ₹0 salary deduction
                           </span>
                         </div>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, background: '#FFFFFF' }}>

@@ -85,7 +85,10 @@ export async function loadAuthoritativePayrollExportData({ month, year, search =
     );
 
     if (saved) {
-      const hasLiveWarnings = b.totalWarnings > 0 || Number(saved.attendance_warnings ?? 0) > 0;
+      const hasLiveWarnings =
+        b.totalWarnings > 0 ||
+        (b.performanceNoticesCount || 0) > 0 ||
+        Number(saved.attendance_warnings ?? 0) > 0;
       const savedLeaveDed = Number(saved.leave_deduction ?? 0);
       const attendancePenalty = hasLiveWarnings
         ? b.totalDeduction

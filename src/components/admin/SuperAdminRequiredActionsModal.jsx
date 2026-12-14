@@ -95,6 +95,20 @@ export function SuperAdminRequiredActionsModal({ user }) {
     };
   }, [isSuperAdmin, fetchActions]);
 
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   if (!isSuperAdmin || !open) return null;
 
   const counts = data?.counts || { leaves: 0, attendance: 0, joiners: 0, other: 0, total: 0 };
@@ -191,7 +205,12 @@ export function SuperAdminRequiredActionsModal({ user }) {
 
   return (
     <div
-      className="modal-backdrop-safe"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Super Admin Today's Required Actions"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -205,13 +224,13 @@ export function SuperAdminRequiredActionsModal({ user }) {
       }}
     >
       <div
-        className="modal-scroll-card"
         style={{
           background: '#FFFFFF',
           borderRadius: 22,
           width: '100%',
           maxWidth: 960,
-          maxHeight: '88vh',
+          height: 'min(88dvh, 840px)',
+          maxHeight: 'calc(100dvh - 32px)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -222,6 +241,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
         {/* Modal Header */}
         <div
           style={{
+            flexShrink: 0,
             background: 'linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%)',
             color: '#FFFFFF',
             padding: '18px 22px',
@@ -317,6 +337,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
         {/* Summary Filter Tabs */}
         <div
           style={{
+            flexShrink: 0,
             padding: '12px 20px',
             background: '#F8FAFC',
             borderBottom: '1px solid #E2E8F0',
@@ -373,7 +394,16 @@ export function SuperAdminRequiredActionsModal({ user }) {
         </div>
 
         {/* Scrollable Content */}
-        <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div
+          style={{
+            flex: '1 1 auto',
+            minHeight: 0,
+            padding: 20,
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
           {counts.total === 0 && !loading && (
             <div
               style={{
@@ -392,7 +422,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
 
           {/* 1. PENDING LEAVE APPROVALS */}
           {showLeaves && leaves.length > 0 && (
-            <section style={{ border: '1px solid #BFDBFE', borderRadius: 16, overflow: 'hidden' }}>
+            <section style={{ border: '1px solid #BFDBFE', borderRadius: 16, overflow: 'hidden', marginBottom: 18 }}>
               <div
                 style={{
                   background: '#EFF6FF',
@@ -474,7 +504,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
 
           {/* 2. LOW ATTENDANCE TODAY */}
           {showAttendance && lowAttendance.length > 0 && (
-            <section style={{ border: '1px solid #FECACA', borderRadius: 16, overflow: 'hidden' }}>
+            <section style={{ border: '1px solid #FECACA', borderRadius: 16, overflow: 'hidden', marginBottom: 18 }}>
               <div
                 style={{
                   background: '#FEF2F2',
@@ -582,7 +612,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
 
           {/* 3. LOW JOINERS & <40% TARGET PACE TODAY */}
           {showJoiners && lowJoiners.length > 0 && (
-            <section style={{ border: '1px solid #DDD6FE', borderRadius: 16, overflow: 'hidden' }}>
+            <section style={{ border: '1px solid #DDD6FE', borderRadius: 16, overflow: 'hidden', marginBottom: 18 }}>
               <div
                 style={{
                   background: '#F5F3FF',
@@ -658,7 +688,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
 
           {/* 4. OTHER PENDING APPROVALS */}
           {showOther && otherApprovals.length > 0 && (
-            <section style={{ border: '1px solid #FDE68A', borderRadius: 16, overflow: 'hidden' }}>
+            <section style={{ border: '1px solid #FDE68A', borderRadius: 16, overflow: 'hidden', marginBottom: 6 }}>
               <div
                 style={{
                   background: '#FFFBEB',
@@ -737,6 +767,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
         {/* Footer */}
         <div
           style={{
+            flexShrink: 0,
             padding: '12px 20px',
             background: '#F8FAFC',
             borderTop: '1px solid #E2E8F0',

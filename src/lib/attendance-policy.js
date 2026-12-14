@@ -241,15 +241,13 @@ export function isBelow40WarningType(type) {
 }
 
 /**
- * From December 2026 onward, <40% daily target breaches do NOT count as payroll
- * breaches or deduct salary on All Staff Payroll / Payslips (shown only as
- * motivational target reminders on the employee's personal payroll page).
+ * <40% daily target breaches NEVER deduct salary or appear as payroll breaches
+ * on Super Admin All Staff Payroll / Payslips / Exports for any month; they are
+ * shown only as ₹0 performance accountability notices on the employee's personal
+ * payroll page.
  */
-export function isBelow40PayrollDeductible(month, year) {
-  const y = Number(year);
-  const m = Number(month);
-  if (!y || !m) return false;
-  return y < 2026 || (y === 2026 && m < 12);
+export function isBelow40PayrollDeductible() {
+  return false;
 }
 
 export function getEmployeeMonthlyDeductionBreakdown(warnings, userId, month, year, basicSalary) {
