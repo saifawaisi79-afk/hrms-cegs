@@ -37,6 +37,8 @@ import { TeamVisitsSection, formatVisitTime } from '@/components/attendance/Team
 import { PermissionsSection } from '@/components/permissions/PermissionsSection';
 import { ItDashboardSection } from '@/components/it/ItDashboardSection';
 import { TeamWorkReportModal } from '@/components/recruitment/TeamWorkReportModal';
+import { CandidateExportModal } from '@/components/recruitment/CandidateExportModal';
+import { canExportCandidateData } from '@/lib/candidate-export';
 import {
   allocateLeavePay,
   allocateLeaveRequestForUser,
@@ -11360,6 +11362,7 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  const isSA = isOversightOnly(user);
  const isHR = user?.role === 'admin' || user?.role === 'finance' || (user?.title && typeof user.title === 'string' && user.title.toLowerCase().includes('hr manager'));
  const isEmp = !isSA && !isHR;
+ const canExportCandidates = canExportCandidateData(user);
 
  const candidateDupKey = (c) => {
  const nameKey = (c.name || '').trim().toLowerCase();
@@ -11534,6 +11537,7 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState(isEmp ? (user?.name || '') : 'ALL');
  const [toastMsg, setToastMsg] = useState(null);
  const [showTeamReportModal, setShowTeamReportModal] = useState(false);
+ const [showCandidateExportModal, setShowCandidateExportModal] = useState(false);
  const [showCompanyManager, setShowCompanyManager] = useState(false);
  const [dynamicCompanies, setDynamicCompanies] = useState([]);
 
@@ -12598,6 +12602,31 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  Export Team Report
  </button>
  )}
+ {canExportCandidates && (
+ <button
+ type="button"
+ style={{
+ background: 'linear-gradient(135deg, #065F46 0%, #10B981 100%)',
+ color: '#FFFFFF',
+ border: 'none',
+ borderRadius: 99,
+ padding: '7px 18px',
+ fontSize: 12,
+ fontWeight: 800,
+ cursor: 'pointer',
+ boxShadow: '0 2px 8px rgba(16, 185, 129, 0.32)',
+ display: 'inline-flex',
+ alignItems: 'center',
+ gap: 6,
+ transition: 'all 0.2s ease',
+ }}
+ onClick={() => setShowCandidateExportModal(true)}
+ title="Export candidate records filtered by months, languages, company, stage & more (HR & Super Admin Only)"
+ >
+ <Download size={14} />
+ Export Candidates
+ </button>
+ )}
  </div>
  )}
  </div>
@@ -13218,6 +13247,14 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  isSA={isSA}
  isHR={isHR}
  isFinance={isTargetForFinance}
+ />
+ )}
+
+ {canExportCandidates && showCandidateExportModal && (
+ <CandidateExportModal
+ isOpen={showCandidateExportModal}
+ onClose={() => setShowCandidateExportModal(false)}
+ employeeList={employeeList}
  />
  )}
 
