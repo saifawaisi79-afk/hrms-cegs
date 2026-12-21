@@ -1,4 +1,7 @@
 'use client';
+import { m } from 'framer-motion';
+import { AnimatedNumber } from '@/components/motion';
+import { MOTION_SPRING } from '@/lib/motion';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { withAppPage } from '@/components/hrms/withAppPage';
@@ -214,8 +217,8 @@ function CampaignHubInner({ user }) {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 16 }}>
-            <Metric title="Selected employees" value={selectedIds.length} />
-            <Metric title="Weekly periods" value={preview.weekCount} sub="Mon–Sun weeks overlapping this month (IST)" />
+            <Metric title="Selected employees" value={<AnimatedNumber value={selectedIds.length} useLocale={false} />} />
+            <Metric title="Weekly periods" value={<AnimatedNumber value={preview.weekCount} useLocale={false} />} sub="Mon–Sun weeks overlapping this month (IST)" />
             <Metric
               title="Team weekly target"
               value={preview.evenTeamWeekly ? preview.typicalTeamWeekly : (preview.teamWeeklyByWeek || []).join(' / ') || '—'}
@@ -234,7 +237,8 @@ function CampaignHubInner({ user }) {
             />
           </div>
 
-          <button className="btn btn-dark" style={{ marginTop: 16 }} disabled={saving || selectedIds.length === 0} onClick={assign}>
+          <button className="btn btn-dark" style={{ marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 6 }} disabled={saving || selectedIds.length === 0} onClick={assign}>
+            {saving && <span aria-hidden="true" className="m-icon-spin" style={{ width: 12, height: 12, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', borderTopColor: '#fff', display: 'inline-block' }} />}
             {saving ? 'Saving…' : 'Assign Target'}
           </button>
         </Card>
@@ -251,30 +255,36 @@ function CampaignHubInner({ user }) {
         <>
           {/* VIEW MODE TOGGLE PILLS */}
           <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => setViewMode('week')}
-              className={`btn btn-sm ${viewMode === 'week' ? 'btn-dark' : 'btn-ghost'}`}
-              style={{ borderRadius: 99, padding: '7px 18px', fontWeight: 800, fontSize: 12.5 }}
-            >
-              📅 Week-wise View
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('month')}
-              className={`btn btn-sm ${viewMode === 'month' ? 'btn-dark' : 'btn-ghost'}`}
-              style={{ borderRadius: 99, padding: '7px 18px', fontWeight: 800, fontSize: 12.5 }}
-            >
-              📊 Month-wise View
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('matrix')}
-              className={`btn btn-sm ${viewMode === 'matrix' ? 'btn-dark' : 'btn-ghost'}`}
-              style={{ borderRadius: 99, padding: '7px 18px', fontWeight: 800, fontSize: 12.5 }}
-            >
-              📋 All Weeks Matrix
-            </button>
+            {[
+              { id: 'week', label: '📅 Week-wise View' },
+              { id: 'month', label: '📊 Month-wise View' },
+              { id: 'matrix', label: '📋 All Weeks Matrix' },
+            ].map((mOpt) => (
+              <button
+                key={mOpt.id}
+                type="button"
+                onClick={() => setViewMode(mOpt.id)}
+                className={`btn btn-sm ${viewMode === mOpt.id ? 'btn-dark' : 'btn-ghost'}`}
+                style={{ borderRadius: 99, padding: '7px 18px', fontWeight: 800, fontSize: 12.5, position: 'relative' }}
+              >
+                {mOpt.label}
+                {viewMode === mOpt.id && (
+                  <m.span
+                    layoutId="campaign-view-indicator"
+                    transition={MOTION_SPRING}
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 99,
+                      border: '2px solid currentColor',
+                      opacity: 0.18,
+                      pointerEvents: 'none',
+                    }}
+                  />
+                )}
+              </button>
+            ))}
           </div>
 
           {/* ─── 1. WEEK-WISE PERFORMANCE VIEW ────────────────────────── */}
@@ -314,12 +324,12 @@ function CampaignHubInner({ user }) {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
                 <Metric
                   title={`Team Target (${activeWeekObj?.weekKey})`}
-                  value={activeWeekTeamTarget}
+                  value={<AnimatedNumber value={activeWeekTeamTarget} useLocale={false} />}
                   sub={`Target for ${activeWeekObj?.startIso} to ${activeWeekObj?.endIso}`}
                 />
                 <Metric
                   title="Team Joiners Achieved"
-                  value={activeWeekTeamActual}
+                  value={<AnimatedNumber value={activeWeekTeamActual} useLocale={false} />}
                   sub={`Progress: ${activeWeekTeamTarget > 0 ? Math.round((activeWeekTeamActual / activeWeekTeamTarget) * 100) : 0}% of target`}
                 />
                 {me && (
@@ -393,9 +403,9 @@ function CampaignHubInner({ user }) {
           {viewMode === 'month' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                <Metric title="Team Monthly Target" value={camp.monthlyTeamTarget} sub={monthLabel(camp.monthKey)} />
-                <Metric title="Team Monthly Joiners" value={camp.teamMonthlyJoiners} sub={`${Math.round((camp.teamMonthlyJoiners / (camp.monthlyTeamTarget || 1)) * 100)}% achieved`} />
-                <Metric title="Weeks in Month" value={camp.weekCount} sub="Overlapping ISO Mon–Sun weeks" />
+                <Metric title="Team Monthly Target" value={<AnimatedNumber value={camp.monthlyTeamTarget} useLocale={false} />} sub={monthLabel(camp.monthKey)} />
+                <Metric title="Team Monthly Joiners" value={<AnimatedNumber value={camp.teamMonthlyJoiners} useLocale={false} />} sub={`${Math.round((camp.teamMonthlyJoiners / (camp.monthlyTeamTarget || 1)) * 100)}% achieved`} />
+                <Metric title="Weeks in Month" value={<AnimatedNumber value={camp.weekCount} useLocale={false} />} sub="Overlapping ISO Mon–Sun weeks" />
                 <Metric
                   title="Employee of the Month (EOM)"
                   value={

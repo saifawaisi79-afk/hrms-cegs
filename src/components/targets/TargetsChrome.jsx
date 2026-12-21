@@ -2,20 +2,40 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { m } from 'framer-motion';
 import { TARGET_SHEETS } from '@/lib/nav';
+import { MOTION_SPRING } from '@/lib/motion';
 import { PageHeader } from '@/components/layout/PageHeader';
 
 export function TargetsNav({ counts = {} }) {
   const pathname = usePathname();
+  const isOverview = pathname === '/campaign/targets';
   return (
     <div className="targets-tab-nav" role="tablist" aria-label="Recruitment target datasheets">
       <Link
         href="/campaign/targets"
-        className={`targets-tab ${pathname === '/campaign/targets' ? 'is-active' : ''}`}
+        className={`targets-tab ${isOverview ? 'is-active' : ''}`}
         role="tab"
-        aria-selected={pathname === '/campaign/targets'}
+        aria-selected={isOverview}
+        style={{ position: 'relative' }}
       >
-        Overview
+        <span>Overview</span>
+        {isOverview && (
+          <m.span
+            layoutId="targets-tab-underline"
+            transition={MOTION_SPRING}
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: 14,
+              right: 14,
+              bottom: 4,
+              height: 2,
+              borderRadius: 99,
+              background: 'rgba(255,255,255,0.85)',
+            }}
+          />
+        )}
       </Link>
       {TARGET_SHEETS.map((sheet) => {
         const href = `/campaign/targets/${sheet.slug}`;
@@ -28,9 +48,28 @@ export function TargetsNav({ counts = {} }) {
             className={`targets-tab ${active ? 'is-active' : ''}`}
             role="tab"
             aria-selected={active}
+            style={{ position: 'relative' }}
           >
-            {sheet.label}
-            {typeof count === 'number' ? ` (${count})` : ''}
+            <span>
+              {sheet.label}
+              {typeof count === 'number' ? ` (${count})` : ''}
+            </span>
+            {active && (
+              <m.span
+                layoutId="targets-tab-underline"
+                transition={MOTION_SPRING}
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  left: 14,
+                  right: 14,
+                  bottom: 4,
+                  height: 2,
+                  borderRadius: 99,
+                  background: 'rgba(255,255,255,0.85)',
+                }}
+              />
+            )}
           </Link>
         );
       })}

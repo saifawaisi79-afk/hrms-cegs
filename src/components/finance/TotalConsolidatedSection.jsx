@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedNumber } from '@/components/motion';
 
 import React, { useState } from 'react';
 import {
@@ -150,7 +151,7 @@ export function TotalConsolidatedSection({ onDrillDownTab }) {
             </div>
             <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>To Be Raised Invoices</div>
             <div style={{ fontSize: 28, fontWeight: 800, color: '#0F766E', marginTop: 8 }}>
-              {inr(TOTAL_ABCD_METRICS.A_to_be_raised.ai)}
+              <AnimatedNumber value={Math.round(Number(TOTAL_ABCD_METRICS.A_to_be_raised.ai) || 0)} prefix="₹" />
             </div>
             <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600, marginTop: 2 }}>
               BI: {inr(TOTAL_ABCD_METRICS.A_to_be_raised.bi)} (147 Candidates)
@@ -225,7 +226,7 @@ export function TotalConsolidatedSection({ onDrillDownTab }) {
               Raised &amp; Awaiting Receipt
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: '#B45309', marginTop: 8 }}>
-              {inr(bDetailMode === 'summary' ? TOTAL_ABCD_METRICS.B_raised_awaiting.summaryAi : TOTAL_ABCD_METRICS.B_raised_awaiting.detailAi)}
+              <AnimatedNumber value={Math.round(Number(bDetailMode === 'summary' ? TOTAL_ABCD_METRICS.B_raised_awaiting.summaryAi : TOTAL_ABCD_METRICS.B_raised_awaiting.detailAi) || 0)} prefix="₹" />
             </div>
             <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600, marginTop: 2 }}>
               BI: {inr(bDetailMode === 'summary' ? TOTAL_ABCD_METRICS.B_raised_awaiting.summaryBi : TOTAL_ABCD_METRICS.B_raised_awaiting.detailBi)} (8 Invoices)
@@ -298,7 +299,7 @@ export function TotalConsolidatedSection({ onDrillDownTab }) {
             </div>
             <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>GST to Be Received</div>
             <div style={{ fontSize: 28, fontWeight: 800, color: '#2563EB', marginTop: 8 }}>
-              {inr(TOTAL_ABCD_METRICS.C_gst_to_receive.amount)}
+              <AnimatedNumber value={Math.round(Number(TOTAL_ABCD_METRICS.C_gst_to_receive.amount) || 0)} prefix="₹" />
             </div>
             <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600, marginTop: 2 }}>
               Across 11 client GST statement sheets
@@ -354,7 +355,7 @@ export function TotalConsolidatedSection({ onDrillDownTab }) {
             </div>
             <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>TDS to Be Received</div>
             <div style={{ fontSize: 28, fontWeight: 800, color: '#7C3AED', marginTop: 8 }}>
-              {inr(TOTAL_ABCD_METRICS.D_tds_to_receive.amount)}
+              <AnimatedNumber value={Math.round(Number(TOTAL_ABCD_METRICS.D_tds_to_receive.amount) || 0)} prefix="₹" />
             </div>
             <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600, marginTop: 2 }}>
               1st April 2024 to 31st March 2026

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, m } from 'framer-motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 import {
   CALL_STATUS_BUCKETS,
   CANDIDATE_LANGUAGE_CATALOG,
@@ -231,8 +233,6 @@ export function CandidateExportModal({ isOpen, onClose, employeeList = [] }) {
     }
   };
 
-  if (!isOpen) return null;
-
   const chipStyle = (active, activeColor = '#1E3A8A', activeBg = '#DBEAFE') => ({
     padding: '5px 11px',
     borderRadius: 99,
@@ -268,39 +268,51 @@ export function CandidateExportModal({ isOpen, onClose, employeeList = [] }) {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Export Candidate Data"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 9999,
-        background: 'rgba(15, 23, 42, 0.6)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-      }}
-    >
-      <div
-        style={{
-          width: 'min(1080px, 100%)',
-          height: 'min(90dvh, 860px)',
-          maxHeight: 'calc(100dvh - 32px)',
-          background: '#FFFFFF',
-          borderRadius: 22,
-          boxShadow: '0 24px 60px rgba(15, 23, 42, 0.28)',
-          border: '1px solid #E2E8F0',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <m.div
+          key="candidate-export-backdrop"
+          variants={backdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Export Candidate Data"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose?.();
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <m.div
+            key="candidate-export-panel"
+            variants={dialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            style={{
+              width: 'min(1080px, 100%)',
+              height: 'min(90dvh, 860px)',
+              maxHeight: 'calc(100dvh - 32px)',
+              background: '#FFFFFF',
+              borderRadius: 22,
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.28)',
+              border: '1px solid #E2E8F0',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+          >
         {/* Fixed Header */}
         <div
           style={{
@@ -952,7 +964,9 @@ export function CandidateExportModal({ isOpen, onClose, employeeList = [] }) {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </m.div>
+    </m.div>
+      )}
+    </AnimatePresence>
   );
 }

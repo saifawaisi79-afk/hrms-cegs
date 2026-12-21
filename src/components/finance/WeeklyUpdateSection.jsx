@@ -1,4 +1,7 @@
 'use client';
+import { AnimatePresence, m } from 'framer-motion';
+import { AnimatedNumber, PresenceBanner } from '@/components/motion';
+import { MOTION_EASE, MOTION_DURATIONS, backdropVariants, dialogVariants } from '@/lib/motion';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
@@ -320,8 +323,8 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
     viewMode === 'candidates'
       ? filteredCandidates
       : viewMode === 'recycle'
-      ? filteredDeletedCandidates
-      : filteredBatches;
+        ? filteredDeletedCandidates
+        : filteredBatches;
   const totalPages = Math.ceil(activeItems.length / pageSize) || 1;
   const pagedItems = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -333,35 +336,35 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
     const rows =
       viewMode === 'candidates' || viewMode === 'recycle'
         ? (viewMode === 'recycle' ? filteredDeletedCandidates : filteredCandidates).map((c) => ({
-            'SL No': c.slNo,
-            'Candidate Name': c.candidateName,
-            Phone: c.phone,
-            Client: c.client,
-            Process: c.process,
-            'Joining Date': c.joiningDate,
-            'Billing Eligibility Date': c.billingDate,
-            Recruiter: c.recruiter,
-            'BI (Basic Billing)': c.bi,
-            'AI (After Incentive)': c.ai,
-            'Employee ID': c.empId,
-            'Employee Status': c.empStatus,
-            'Billing Readiness Status': c.billingStatus,
-            ...(viewMode === 'recycle'
-              ? { 'Deleted At': c.deletedAt || '', 'Deleted By': c.deletedBy || '' }
-              : {}),
-            Remarks: c.remarks || '',
-          }))
+          'SL No': c.slNo,
+          'Candidate Name': c.candidateName,
+          Phone: c.phone,
+          Client: c.client,
+          Process: c.process,
+          'Joining Date': c.joiningDate,
+          'Billing Eligibility Date': c.billingDate,
+          Recruiter: c.recruiter,
+          'BI (Basic Billing)': c.bi,
+          'AI (After Incentive)': c.ai,
+          'Employee ID': c.empId,
+          'Employee Status': c.empStatus,
+          'Billing Readiness Status': c.billingStatus,
+          ...(viewMode === 'recycle'
+            ? { 'Deleted At': c.deletedAt || '', 'Deleted By': c.deletedBy || '' }
+            : {}),
+          Remarks: c.remarks || '',
+        }))
         : filteredBatches.map((b) => ({
-            'SL No': b.slNo,
-            'Company Name': b.company,
-            Period: b.period,
-            'Active Candidates': b.candidates,
-            'Dropped Candidates': b.droppedCount || 0,
-            'BI (Basic)': b.bi,
-            'AI (After Incentive)': b.ai,
-            'Date to be Raised': b.dateToBeRaised,
-            Status: b.status,
-          }));
+          'SL No': b.slNo,
+          'Company Name': b.company,
+          Period: b.period,
+          'Active Candidates': b.candidates,
+          'Dropped Candidates': b.droppedCount || 0,
+          'BI (Basic)': b.bi,
+          'AI (After Incentive)': b.ai,
+          'Date to be Raised': b.dateToBeRaised,
+          Status: b.status,
+        }));
 
     if (!rows.length) return triggerToast('No records to export');
     const headers = Object.keys(rows[0]);
@@ -763,11 +766,11 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
             {viewMode === 'candidates'
               ? 'Total Candidates Registered'
               : viewMode === 'recycle'
-              ? 'Candidates in Recycle Bin'
-              : 'Active Billing Candidates'}
+                ? 'Candidates in Recycle Bin'
+                : 'Active Billing Candidates'}
           </div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
-            {metrics.totalCount}
+            <AnimatedNumber value={metrics.totalCount} useLocale={false} />
           </div>
           <div style={{ fontSize: 11.5, color: '#059669', fontWeight: 600, marginTop: 4 }}>
             Across {clientOptions.length} corporate clients
@@ -786,7 +789,7 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Ready to Invoice</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#0D9488', marginTop: 4 }}>
-            {metrics.readyCount}
+            <AnimatedNumber value={metrics.readyCount} useLocale={false} />
           </div>
           <div style={{ fontSize: 11.5, color: '#0D9488', fontWeight: 600, marginTop: 4 }}>
             Passed payout threshold &amp; Emp ID ready
@@ -805,7 +808,7 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Pending Confirmation / Drop</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-            {metrics.pendingCount}
+            <AnimatedNumber value={metrics.pendingCount} useLocale={false} />
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600, marginTop: 4 }}>
             Awaiting emp ID or notice period
@@ -824,7 +827,7 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total BI (Gross Billing)</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            {inr(metrics.totalBi)}
+            <AnimatedNumber value={Math.round(Number(metrics.totalBi) || 0)} prefix="₹" />
           </div>
           <div style={{ fontSize: 11.5, color: '#2563EB', fontWeight: 600, marginTop: 4 }}>
             Live Joiner Sheet active gross (+18% GST)
@@ -843,7 +846,7 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total AI (Net / After Incentive)</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
-            {inr(metrics.totalAi)}
+            <AnimatedNumber value={Math.round(Number(metrics.totalAi) || 0)} prefix="₹" />
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 600, marginTop: 4 }}>
             Net revenue expected post incentive
@@ -884,8 +887,8 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
               viewMode === 'candidates'
                 ? 'Search candidate name, phone, recruiter, emp ID...'
                 : viewMode === 'recycle'
-                ? 'Search deleted candidate name, phone, recruiter, client...'
-                : 'Search company name, period...'
+                  ? 'Search deleted candidate name, phone, recruiter, client...'
+                  : 'Search company name, period...'
             }
             value={searchQuery}
             onChange={(e) => {
@@ -1026,97 +1029,105 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
         )}
       </div>
 
-      {loadError && (
-        <div
-          role="alert"
-          style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            background: '#FEF2F2',
-            border: '1px solid #FECACA',
-            color: '#991B1B',
-            fontSize: 13,
-            fontWeight: 700,
-          }}
-        >
-          {loadError}
-        </div>
-      )}
-
-      {/* SELECTED CANDIDATES ACTION STRIP ABOVE TABLE */}
-      {selectedCandidateIds.length > 0 && viewMode === 'candidates' && (() => {
-        const selectedRows = candidates.filter((c) => selectedCandidateIds.includes(c.id));
-        const selectedBiTotal = selectedRows.reduce((s, c) => s + (Number(c.bi) || 0), 0);
-        const companySet = Array.from(
-          new Set(selectedRows.map((c) => normalizeFinanceClientName(c.client || c.rawCompany || '') || c.client).filter(Boolean))
-        );
-        const mixedCompanies = companySet.length > 1;
-        return (
+      <PresenceBanner show={Boolean(loadError)}>
+        {loadError && (
           <div
+            role="alert"
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-              padding: '10px 16px',
-              borderRadius: 14,
-              background: mixedCompanies ? '#FEF2F2' : '#FFFBEB',
-              border: `1.5px solid ${mixedCompanies ? '#FECACA' : '#FDE68A'}`,
+              padding: '12px 16px',
+              borderRadius: 12,
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              color: '#991B1B',
+              fontSize: 13,
+              fontWeight: 700,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5 }}>
-              <span style={{ fontWeight: 800, color: mixedCompanies ? '#991B1B' : '#92400E' }}>
-                {selectedRows.length} {selectedRows.length === 1 ? 'candidate' : 'candidates'} selected
-              </span>
-              <span style={{ color: '#64748B', fontWeight: 600 }}>
-                {mixedCompanies
-                  ? `Mixed companies: ${companySet.join(', ')} (select one company per invoice)`
-                  : `Company: ${companySet[0] || '—'} · Est. Gross (BI): ${inr(selectedBiTotal)}`}
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setSelectedCandidateIds([])}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: 10,
-                  border: '1px solid #CBD5E1',
-                  background: '#FFFFFF',
-                  color: '#475569',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRaiseCandidates(selectedRows, true)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '7px 16px',
-                  borderRadius: 10,
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
-                  color: '#FFFFFF',
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 8px rgba(245, 158, 11, 0.35)',
-                }}
-              >
-                <span>Raise Bill ({selectedRows.length})</span>
-                <ArrowRight size={14} />
-              </button>
-            </div>
+            {loadError}
           </div>
-        );
-      })()}
+        )}
+      </PresenceBanner>
+
+      {/* SELECTED CANDIDATES ACTION STRIP ABOVE TABLE */}
+      <AnimatePresence>
+        {selectedCandidateIds.length > 0 && viewMode === 'candidates' && (() => {
+          const selectedRows = candidates.filter((c) => selectedCandidateIds.includes(c.id));
+          const selectedBiTotal = selectedRows.reduce((s, c) => s + (Number(c.bi) || 0), 0);
+          const companySet = Array.from(
+            new Set(selectedRows.map((c) => normalizeFinanceClientName(c.client || c.rawCompany || '') || c.client).filter(Boolean))
+          );
+          const mixedCompanies = companySet.length > 1;
+          return (
+            <m.div
+              key="weekly-bulk-strip"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.enter } }}
+              exit={{ opacity: 0, y: 6, transition: { duration: MOTION_DURATIONS.instant, ease: MOTION_EASE.exit } }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+                padding: '10px 16px',
+                borderRadius: 14,
+                background: mixedCompanies ? '#FEF2F2' : '#FFFBEB',
+                border: `1.5px solid ${mixedCompanies ? '#FECACA' : '#FDE68A'}`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5 }}>
+                <span style={{ fontWeight: 800, color: mixedCompanies ? '#991B1B' : '#92400E' }}>
+                  {selectedRows.length} {selectedRows.length === 1 ? 'candidate' : 'candidates'} selected
+                </span>
+                <span style={{ color: '#64748B', fontWeight: 600 }}>
+                  {mixedCompanies
+                    ? `Mixed companies: ${companySet.join(', ')} (select one company per invoice)`
+                    : `Company: ${companySet[0] || '—'} · Est. Gross (BI): ${inr(selectedBiTotal)}`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCandidateIds([])}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 10,
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    color: '#475569',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRaiseCandidates(selectedRows, true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '7px 16px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+                    color: '#FFFFFF',
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 8px rgba(245, 158, 11, 0.35)',
+                  }}
+                >
+                  <span>Raise Bill ({selectedRows.length})</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+            </m.div>
+          );
+        })()}
+      </AnimatePresence>
 
       {/* DATA TABLE CONTAINER */}
       <div
@@ -1206,10 +1217,10 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                           background: isDropped
                             ? '#FEF2F2'
                             : isSelected
-                            ? '#F0FDFA'
-                            : idx % 2 === 0
-                            ? '#FFFFFF'
-                            : '#FAFCFF',
+                              ? '#F0FDFA'
+                              : idx % 2 === 0
+                                ? '#FFFFFF'
+                                : '#FAFCFF',
                           transition: 'background 0.1s ease',
                         }}
                       >
@@ -1304,21 +1315,21 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                               background: isDropped
                                 ? '#FEE2E2'
                                 : isMoved
-                                ? '#EEF2FF'
-                                : isReady
-                                ? '#CCFBF1'
-                                : isNotice
-                                ? '#F1F5F9'
-                                : '#FEF3C7',
+                                  ? '#EEF2FF'
+                                  : isReady
+                                    ? '#CCFBF1'
+                                    : isNotice
+                                      ? '#F1F5F9'
+                                      : '#FEF3C7',
                               color: isDropped
                                 ? '#991B1B'
                                 : isMoved
-                                ? '#4338CA'
-                                : isReady
-                                ? '#0F766E'
-                                : isNotice
-                                ? '#475569'
-                                : '#B45309',
+                                  ? '#4338CA'
+                                  : isReady
+                                    ? '#0F766E'
+                                    : isNotice
+                                      ? '#475569'
+                                      : '#B45309',
                             }}
                           >
                             {cand.billingStatus}
@@ -1595,17 +1606,17 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                               background: isAllDropped
                                 ? '#FEE2E2'
                                 : stLower.includes('drop')
-                                ? '#FEF3C7'
-                                : isReadyBatch
-                                ? '#DCFCE7'
-                                : '#EFF6FF',
+                                  ? '#FEF3C7'
+                                  : isReadyBatch
+                                    ? '#DCFCE7'
+                                    : '#EFF6FF',
                               color: isAllDropped
                                 ? '#991B1B'
                                 : stLower.includes('drop')
-                                ? '#B45309'
-                                : isReadyBatch
-                                ? '#15803D'
-                                : '#1D4ED8',
+                                  ? '#B45309'
+                                  : isReadyBatch
+                                    ? '#15803D'
+                                    : '#1D4ED8',
                             }}
                           >
                             {batch.status || 'Active'}
@@ -2207,8 +2218,12 @@ export function WeeklyUpdateSection({ onNavigateToRaised, onMoveCandidatesToRais
                   fontSize: 12.5,
                   fontWeight: 700,
                   cursor: recyclingId === confirmPermanentCand.id ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                 }}
               >
+                {recyclingId === confirmPermanentCand.id && <span aria-hidden="true" className="m-icon-spin" style={{ width: 11, height: 11, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', borderTopColor: '#fff', display: 'inline-block' }} />}
                 {recyclingId === confirmPermanentCand.id ? 'Deleting...' : 'Permanent Delete'}
               </button>
             </div>

@@ -1,4 +1,7 @@
 'use client';
+import { AnimatePresence, m } from 'framer-motion';
+import { AnimatedNumber, PresenceBanner } from '@/components/motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -208,27 +211,29 @@ export function ItMyTasksSection({ user }) {
           className="btn btn-outline"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 10, padding: '8px 16px', fontWeight: 600 }}
         >
-          🔄 Refresh
+          <span aria-hidden="true" className={loading ? 'm-icon-spin' : ''} style={{ display: 'inline-block' }}>🔄</span> Refresh
         </button>
       </div>
 
       {/* FEEDBACK BANNERS */}
-      {error && (
-        <div style={{
-          background: '#fef2f2',
-          border: '1px solid #fecdd3',
-          color: '#991b1b',
-          borderRadius: 10,
-          padding: '12px 16px',
-          marginBottom: 16,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <span>{error}</span>
-          <button onClick={() => setError('')} style={{ background: 'none', border: 'none', color: '#991b1b', cursor: 'pointer' }}>✕</button>
-        </div>
-      )}
+      <PresenceBanner show={Boolean(error)}>
+        {error && (
+          <div role="alert" aria-live="polite" style={{
+            background: '#fef2f2',
+            border: '1px solid #fecdd3',
+            color: '#991b1b',
+            borderRadius: 10,
+            padding: '12px 16px',
+            marginBottom: 16,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}>
+            <span>{error}</span>
+            <button onClick={() => setError('')} style={{ background: 'none', border: 'none', color: '#991b1b', cursor: 'pointer' }}>✕</button>
+          </div>
+        )}
+      </PresenceBanner>
 
       {successMsg && (
         <div style={{
@@ -267,7 +272,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>All Tasks</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.total ?? tasks.length}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.total ?? tasks.length} /></div>
         </div>
 
         <div
@@ -283,7 +288,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>Today&apos;s Due</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.today ?? 0}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.today ?? 0} /></div>
         </div>
 
         <div
@@ -299,7 +304,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>In Progress</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.in_progress ?? 0}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.in_progress ?? 0} /></div>
         </div>
 
         <div
@@ -315,7 +320,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>Pending / New</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.pending ?? 0}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.pending ?? 0} /></div>
         </div>
 
         <div
@@ -331,7 +336,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>In Review</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.review ?? 0}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.review ?? 0} /></div>
         </div>
 
         <div
@@ -347,7 +352,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>Completed</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.completed ?? 0}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.completed ?? 0} /></div>
         </div>
 
         <div
@@ -363,7 +368,7 @@ export function ItMyTasksSection({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.8 }}>Overdue</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{stats.overdue ?? 0}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}><AnimatedNumber value={stats.overdue ?? 0} /></div>
         </div>
       </div>
 
@@ -578,8 +583,9 @@ export function ItMyTasksSection({ user }) {
                       disabled={updatingTaskId === task.id}
                       onClick={() => handleUpdateStatus(task.id, 'Acknowledged')}
                       className="btn"
-                      style={{ background: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', fontSize: 12, fontWeight: 700, padding: '6px 14px', borderRadius: 8 }}
+                      style={{ background: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', fontSize: 12, fontWeight: 700, padding: '6px 14px', borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
+                      {updatingTaskId === task.id && <span aria-hidden="true" className="m-icon-spin" style={{ width: 11, height: 11, borderRadius: '50%', border: '2px solid rgba(3,105,161,0.25)', borderTopColor: '#0369a1', display: 'inline-block' }} />}
                       Acknowledge Task
                     </button>
                   )}
@@ -589,8 +595,9 @@ export function ItMyTasksSection({ user }) {
                       disabled={updatingTaskId === task.id}
                       onClick={() => handleUpdateStatus(task.id, 'In Progress')}
                       className="btn btn-sky-solid"
-                      style={{ fontSize: 12, fontWeight: 700, padding: '6px 14px', borderRadius: 8 }}
+                      style={{ fontSize: 12, fontWeight: 700, padding: '6px 14px', borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
+                      {updatingTaskId === task.id && <span aria-hidden="true" className="m-icon-spin" style={{ width: 11, height: 11, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', borderTopColor: '#fff', display: 'inline-block' }} />}
                       Start Working (In Progress)
                     </button>
                   )}
@@ -600,8 +607,9 @@ export function ItMyTasksSection({ user }) {
                       disabled={updatingTaskId === task.id}
                       onClick={() => handleUpdateStatus(task.id, 'On Hold')}
                       className="btn btn-outline"
-                      style={{ fontSize: 12, fontWeight: 700, padding: '6px 14px', borderRadius: 8 }}
+                      style={{ fontSize: 12, fontWeight: 700, padding: '6px 14px', borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
+                      {updatingTaskId === task.id && <span aria-hidden="true" className="m-icon-spin" style={{ width: 11, height: 11, borderRadius: '50%', border: '2px solid rgba(15,23,42,0.2)', borderTopColor: '#0f172a', display: 'inline-block' }} />}
                       Put On Hold
                     </button>
                   )}
@@ -644,253 +652,288 @@ export function ItMyTasksSection({ user }) {
       )}
 
       {/* WORK SUBMISSION MODAL */}
-      {submitModalTask && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(15, 23, 42, 0.65)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: 20,
-        }}>
-          <div style={{
-            background: '#fff',
-            borderRadius: 18,
-            maxWidth: 620,
-            width: '100%',
-            padding: '28px',
-            boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-              <div>
-                <h2 style={{ fontSize: 19, fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                  Submit Work for HR Review
-                </h2>
-                <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0 0' }}>
-                  Task: <strong>{submitModalTask.title}</strong>
-                </p>
+      <AnimatePresence>
+        {submitModalTask && (
+          <m.div
+            key="it-submit-backdrop"
+            variants={backdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              background: 'rgba(15, 23, 42, 0.65)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 9999,
+              padding: 20,
+            }}
+          >
+            <m.div
+              key="it-submit-panel"
+              variants={dialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              style={{
+                background: '#fff',
+                borderRadius: 18,
+                maxWidth: 620,
+                width: '100%',
+                padding: '28px',
+                boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+                <div>
+                  <h2 style={{ fontSize: 19, fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                    Submit Work for HR Review
+                  </h2>
+                  <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0 0' }}>
+                    Task: <strong>{submitModalTask.title}</strong>
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSubmitModalTask(null)}
+                  style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: '#94a3b8' }}
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                onClick={() => setSubmitModalTask(null)}
-                style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: '#94a3b8' }}
-              >
-                ✕
-              </button>
-            </div>
 
-            <form onSubmit={handleSubmitForReview}>
-              <div className="form-group" style={{ marginBottom: 16 }}>
-                <label className="form-label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
-                  Work Summary / Completion Notes *
-                </label>
-                <textarea
-                  className="form-input"
-                  rows={4}
-                  placeholder="Describe the solution implemented, testing done, or release details for HR review..."
-                  value={submissionComment}
-                  onChange={(e) => setSubmissionComment(e.target.value)}
-                  style={{ width: '100%', borderRadius: 8 }}
-                  required
-                />
-              </div>
+              <form onSubmit={handleSubmitForReview}>
+                <div className="form-group" style={{ marginBottom: 16 }}>
+                  <label className="form-label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+                    Work Summary / Completion Notes *
+                  </label>
+                  <textarea
+                    className="form-input"
+                    rows={4}
+                    placeholder="Describe the solution implemented, testing done, or release details for HR review..."
+                    value={submissionComment}
+                    onChange={(e) => setSubmissionComment(e.target.value)}
+                    style={{ width: '100%', borderRadius: 8 }}
+                    required
+                  />
+                </div>
 
-              {/* Attachments Section */}
-              <div style={{ marginBottom: 20, background: '#f8fafc', padding: '16px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
-                <label className="form-label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
-                  Work Deliverables / Proof Attachments (URLs or Files)
-                </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="File or Link Label (e.g. GitHub PR, Preview URL)"
-                    value={submissionFileName}
-                    onChange={(e) => setSubmissionFileName(e.target.value)}
-                    style={{ flex: '1 1 160px', minWidth: 0, borderRadius: 8 }}
-                  />
-                  <input
-                    type="url"
-                    className="form-input"
-                    placeholder="https://..."
-                    value={submissionLink}
-                    onChange={(e) => setSubmissionLink(e.target.value)}
-                    style={{ flex: '1.5 1 200px', minWidth: 0, borderRadius: 8 }}
-                  />
+                {/* Attachments Section */}
+                <div style={{ marginBottom: 20, background: '#f8fafc', padding: '16px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                  <label className="form-label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+                    Work Deliverables / Proof Attachments (URLs or Files)
+                  </label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="File or Link Label (e.g. GitHub PR, Preview URL)"
+                      value={submissionFileName}
+                      onChange={(e) => setSubmissionFileName(e.target.value)}
+                      style={{ flex: '1 1 160px', minWidth: 0, borderRadius: 8 }}
+                    />
+                    <input
+                      type="url"
+                      className="form-input"
+                      placeholder="https://..."
+                      value={submissionLink}
+                      onChange={(e) => setSubmissionLink(e.target.value)}
+                      style={{ flex: '1.5 1 200px', minWidth: 0, borderRadius: 8 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddSubmissionAttachment}
+                      className="btn btn-outline"
+                      style={{ borderRadius: 8, fontSize: 12, fontWeight: 700 }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+
+                  {submissionAttachments.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                      {submissionAttachments.map((att, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '6px 12px',
+                            background: '#fff',
+                            borderRadius: 6,
+                            border: '1px solid #e2e8f0',
+                            fontSize: 12,
+                          }}
+                        >
+                          <span style={{ color: '#0284c7', fontWeight: 600 }}>📎 {att.name}: {att.url}</span>
+                          <button
+                            type="button"
+                            onClick={() => setSubmissionAttachments(submissionAttachments.filter((_, i) => i !== idx))}
+                            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
                   <button
                     type="button"
-                    onClick={handleAddSubmissionAttachment}
+                    onClick={() => setSubmitModalTask(null)}
                     className="btn btn-outline"
-                    style={{ borderRadius: 8, fontSize: 12, fontWeight: 700 }}
+                    style={{ borderRadius: 8 }}
                   >
-                    + Add
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="btn btn-success-solid"
+                    style={{ borderRadius: 8, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    {isSubmitting && <span aria-hidden="true" className="m-icon-spin" style={{ width: 12, height: 12, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', borderTopColor: '#fff', display: 'inline-block' }} />}
+                    {isSubmitting ? 'Submitting...' : 'Submit to HR for Review'}
                   </button>
                 </div>
-
-                {submissionAttachments.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                    {submissionAttachments.map((att, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '6px 12px',
-                          background: '#fff',
-                          borderRadius: 6,
-                          border: '1px solid #e2e8f0',
-                          fontSize: 12,
-                        }}
-                      >
-                        <span style={{ color: '#0284c7', fontWeight: 600 }}>📎 {att.name}: {att.url}</span>
-                        <button
-                          type="button"
-                          onClick={() => setSubmissionAttachments(submissionAttachments.filter((_, i) => i !== idx))}
-                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => setSubmitModalTask(null)}
-                  className="btn btn-outline"
-                  style={{ borderRadius: 8 }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="btn btn-success-solid"
-                  style={{ borderRadius: 8, fontWeight: 700 }}
-                >
-                  {isSubmitting ? 'Submitting...' : 'Submit to HR for Review'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+              </form>
+            </m.div>
+          </m.div>
+        )}
+      </AnimatePresence>
 
       {/* FULL TASK DETAILS & AUDIT HISTORY MODAL */}
-      {activeTaskModal && (
-        <div className="modal-backdrop-safe" style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(15, 23, 42, 0.65)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 99999,
-          padding: 20,
-        }}>
-          <div className="modal-scroll-card" style={{
-            background: '#fff',
-            borderRadius: 18,
-            maxWidth: 700,
-            width: '100%',
-            maxHeight: '90vh',
-            overflowY: 'auto',
-            padding: '28px',
-            boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-              <div>
-                <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                  <span className={`badge ${getPriorityBadgeClass(activeTaskModal.priority)}`}>
-                    {activeTaskModal.priority}
-                  </span>
-                  <span className={`badge ${getStatusBadgeClass(activeTaskModal.status)}`}>
-                    {activeTaskModal.status}
-                  </span>
-                  <span className="badge b-gray">{activeTaskModal.category}</span>
-                </div>
-                <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                  {activeTaskModal.title}
-                </h2>
-              </div>
-              <button
-                onClick={() => setActiveTaskModal(null)}
-                style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: '#94a3b8' }}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 6 }}>
-                Description
-              </div>
-              <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.6, whiteSpace: 'pre-wrap', background: '#f8fafc', padding: '14px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
-                {activeTaskModal.description}
-              </div>
-            </div>
-
-            {/* Audit History Timeline */}
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 10 }}>
-                Status Audit Trail ({activeTaskModal.status_history?.length || 0})
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {(activeTaskModal.status_history || []).map((h, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      padding: '10px 14px',
-                      background: '#f8fafc',
-                      borderRadius: 8,
-                      borderLeft: '4px solid #0284c7',
-                      fontSize: 13,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                        {h.from_status ? `${h.from_status} → ${h.to_status}` : h.to_status}
-                      </span>
-                      <span style={{ fontSize: 11, color: '#94a3b8' }}>
-                        {new Date(h.changed_at).toLocaleString()}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: '#64748b' }}>
-                      By: <strong>{h.changed_by_name}</strong> ({h.changed_by_role})
-                    </div>
-                    {h.comment && (
-                      <div style={{ fontSize: 13, color: '#334155', marginTop: 4, fontStyle: 'italic' }}>
-                        &ldquo;{h.comment}&rdquo;
-                      </div>
-                    )}
+      <AnimatePresence>
+        {activeTaskModal && (
+          <m.div
+            key="it-history-backdrop"
+            variants={backdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="modal-backdrop-safe"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              background: 'rgba(15, 23, 42, 0.65)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 99999,
+              padding: 20,
+            }}
+          >
+            <m.div
+              key="it-history-panel"
+              variants={dialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="modal-scroll-card"
+              style={{
+                background: '#fff',
+                borderRadius: 18,
+                maxWidth: 700,
+                width: '100%',
+                maxHeight: '90vh',
+                overflowY: 'auto',
+                padding: '28px',
+                boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+                <div>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                    <span className={`badge ${getPriorityBadgeClass(activeTaskModal.priority)}`}>
+                      {activeTaskModal.priority}
+                    </span>
+                    <span className={`badge ${getStatusBadgeClass(activeTaskModal.status)}`}>
+                      {activeTaskModal.status}
+                    </span>
+                    <span className="badge b-gray">{activeTaskModal.category}</span>
                   </div>
-                ))}
+                  <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                    {activeTaskModal.title}
+                  </h2>
+                </div>
+                <button
+                  onClick={() => setActiveTaskModal(null)}
+                  style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: '#94a3b8' }}
+                >
+                  ✕
+                </button>
               </div>
-            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                onClick={() => setActiveTaskModal(null)}
-                className="btn btn-primary"
-                style={{ borderRadius: 8, padding: '8px 20px' }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 6 }}>
+                  Description
+                </div>
+                <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.6, whiteSpace: 'pre-wrap', background: '#f8fafc', padding: '14px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                  {activeTaskModal.description}
+                </div>
+              </div>
+
+              {/* Audit History Timeline */}
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 10 }}>
+                  Status Audit Trail ({activeTaskModal.status_history?.length || 0})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {(activeTaskModal.status_history || []).map((h, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        padding: '10px 14px',
+                        background: '#f8fafc',
+                        borderRadius: 8,
+                        borderLeft: '4px solid #0284c7',
+                        fontSize: 13,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                          {h.from_status ? `${h.from_status} → ${h.to_status}` : h.to_status}
+                        </span>
+                        <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                          {new Date(h.changed_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        By: <strong>{h.changed_by_name}</strong> ({h.changed_by_role})
+                      </div>
+                      {h.comment && (
+                        <div style={{ fontSize: 13, color: '#334155', marginTop: 4, fontStyle: 'italic' }}>
+                          &ldquo;{h.comment}&rdquo;
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => setActiveTaskModal(null)}
+                  className="btn btn-primary"
+                  style={{ borderRadius: 8, padding: '8px 20px' }}
+                >
+                  Close
+                </button>
+              </div>
+            </m.div>
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

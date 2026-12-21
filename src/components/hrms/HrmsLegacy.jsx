@@ -4,6 +4,16 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
 import confetti from 'canvas-confetti';
+import { AnimatePresence, m } from 'framer-motion';
+import {
+  AnimatedNumber,
+  AnimatedProgressBar,
+  AnimatedRingCircle,
+  PresenceBanner,
+  QueuePresenceItem,
+  QueuePresenceList,
+} from '@/components/motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 import {
   LayoutDashboard, Clock, Database, Calendar, FileText, Receipt,
   CheckSquare, Monitor, Users, Building, GitFork, CreditCard,
@@ -544,14 +554,16 @@ export function LoginPage({ login, db, initialPortal = 'employee', nextPath = nu
  </p>
  <div className="login-pro-stats">
  {[
- ['6', 'Active Portals'],
- ['16', 'HR Modules'],
- ['100%', 'Data Integrity'],
- ['24/7', 'Availability'],
- ].map(([v, l]) => (
- <div key={l} className="login-pro-stat">
- <div className="login-pro-stat-val">{v}</div>
- <div className="login-pro-stat-lab">{l}</div>
+ { v: 6, suffix: '', label: 'Active Portals' },
+ { v: 16, suffix: '', label: 'HR Modules' },
+ { v: 100, suffix: '%', label: 'Data Integrity' },
+ { raw: '24/7', label: 'Availability' },
+ ].map((item) => (
+ <div key={item.label} className="login-pro-stat">
+ <div className="login-pro-stat-val">
+ {item.raw ? item.raw : <AnimatedNumber value={item.v} suffix={item.suffix} duration={450} />}
+ </div>
+ <div className="login-pro-stat-lab">{item.label}</div>
  </div>
  ))}
  </div>
@@ -599,7 +611,7 @@ export function LoginPage({ login, db, initialPortal = 'employee', nextPath = nu
  </button>
  </div>
 
- {workMode === 'WFO' && (
+ <PresenceBanner visible={workMode === 'WFO'}>
  <div className="login-pro-wfo-strip">
  <div className="login-pro-wfo-text">
  <strong>Office check</strong>
@@ -614,10 +626,25 @@ export function LoginPage({ login, db, initialPortal = 'employee', nextPath = nu
  onClick={handleVerifyLocation}
  disabled={geoLoading}
  >
+ {geoLoading && (
+ <span
+ aria-hidden="true"
+ className="m-icon-spin"
+ style={{
+ width: 11,
+ height: 11,
+ borderRadius: '50%',
+ border: '2px solid currentColor',
+ borderTopColor: 'transparent',
+ display: 'inline-block',
+ marginRight: 5,
+ }}
+ />
+ )}
  {geoLoading ? 'Verifying…' : locationToken ? 'Verified' : 'Verify location'}
  </button>
  </div>
- )}
+ </PresenceBanner>
 
  <form className="login-pro-form" onSubmit={handleCreds}>
  <div className="form-group">
@@ -642,13 +669,27 @@ export function LoginPage({ login, db, initialPortal = 'employee', nextPath = nu
  required
  />
  </div>
- {formError && <div className="login-pro-error" role="alert">{formError}</div>}
- {formOk && !formError && <div className="login-pro-success" role="status">{formOk}</div>}
+ {formError && <div key={`err-${formError}`} className="login-pro-error m-shake" role="alert" aria-live="polite">{formError}</div>}
+ {formOk && !formError && <div className="login-pro-success" role="status" aria-live="polite">{formOk}</div>}
  <button
  type="submit"
  className="login-pro-submit"
  disabled={loading || (workMode === 'WFO' && !locationToken)}
  >
+ {loading && (
+ <span
+ aria-hidden="true"
+ className="m-icon-spin"
+ style={{
+ width: 14,
+ height: 14,
+ borderRadius: '50%',
+ border: '2px solid currentColor',
+ borderTopColor: 'transparent',
+ display: 'inline-block',
+ }}
+ />
+ )}
  {loading ? 'Signing in…' : 'Sign in'} <IC n="arrow" s={15} />
  </button>
  </form>
@@ -708,10 +749,25 @@ export function PageHdr({ title, sub, children, onBack, setView, showBack = true
  MODAL COMPONENT
 ======================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================== */
 export function Modal({ open, onClose, title, subtitle, children, maxWidth = 860 }) {
- if (!open) return null;
+ useEffect(() => {
+ if (!open || typeof document === 'undefined') return undefined;
+ const onKeyDown = (e) => {
+ if (e.key === 'Escape') onClose?.();
+ };
+ document.addEventListener('keydown', onKeyDown);
+ return () => document.removeEventListener('keydown', onKeyDown);
+ }, [open, onClose]);
+
  return (
- <div 
- className="modal-backdrop" 
+ <AnimatePresence>
+ {open && (
+ <m.div
+ key="legacy-modal-backdrop"
+ variants={backdropVariants}
+ initial="initial"
+ animate="animate"
+ exit="exit"
+ className="modal-backdrop"
  onClick={onClose}
  style={{
  position: 'fixed',
@@ -726,9 +782,16 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 860
  padding: '80px 16px 20px',
  overflowY: 'auto'
  }}
+ role="dialog"
+ aria-modal="true"
  >
- <div 
- className="modal-box" 
+ <m.div
+ key="legacy-modal-box"
+ variants={dialogVariants}
+ initial="initial"
+ animate="animate"
+ exit="exit"
+ className="modal-box"
  onClick={e => e.stopPropagation()}
  style={{
  width: '94%',
@@ -745,7 +808,7 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 860
  margin: '0 auto'
  }}
  >
- <div 
+ <div
  className="modal-hdr"
  style={{
  display: 'flex',
@@ -761,9 +824,10 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 860
  <div className="modal-title" style={{ fontSize: 20, fontWeight: 900, color: 'var(--text-main, #0F172A)', letterSpacing: '-0.3px' }}>{title}</div>
  {subtitle && <div className="modal-subtitle" style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{subtitle}</div>}
  </div>
- <button 
- type="button" 
- className="modal-close" 
+ <button
+ type="button"
+ className="modal-close"
+ aria-label="Close modal"
  onClick={onClose}
  style={{
  background: '#F1F5F9',
@@ -783,7 +847,7 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 860
  </button>
  </div>
 
- <div 
+ <div
  className="modal-body-scroll"
  style={{
  padding: '28px 32px',
@@ -795,8 +859,10 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 860
  >
  {children}
  </div>
- </div>
- </div>
+ </m.div>
+ </m.div>
+ )}
+ </AnimatePresence>
  );
 }
 
@@ -2560,10 +2626,8 @@ export function DashboardPage({ db, save, user, setView, setQuickViewUser, setCh
  {progressLine}
  {taskTotal ? (
  <>
- <div className="welcome-progress-bar">
- <div className="welcome-progress-fill" style={{ width: `${taskPct}%` }}></div>
- </div>
- <span style={{ marginLeft: 8, fontWeight: 700, color: 'var(--purple)', fontSize: 13 }}>{taskPct}%</span>
+ <AnimatedProgressBar trackClassName="welcome-progress-bar" className="welcome-progress-fill" pct={taskPct} />
+ <span style={{ marginLeft: 8, fontWeight: 700, color: 'var(--purple)', fontSize: 13 }}><AnimatedNumber value={taskPct} suffix="%" useLocale={false} /></span>
  </>
  ) : null}
  </div>
@@ -3332,18 +3396,26 @@ export function DashboardPage({ db, save, user, setView, setQuickViewUser, setCh
  <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '20px 0' }}>
  <svg className="donut-chart-svg">
  <circle className="donut-ring-track" cx="70" cy="70" r="54" />
- <circle className="donut-ring-fill" cx="70" cy="70" r="54" 
- stroke={isIT ? '#0284c7' : 'var(--purple)'} 
- strokeDasharray={`${((isIT ? taskPct : 60) / 100) * (2 * Math.PI * 54)} ${2 * Math.PI * 54}`} />
+ <AnimatedRingCircle
+   cx={70}
+   cy={70}
+   r={54}
+   pct={isIT ? taskPct : 60}
+   stroke={isIT ? '#0284c7' : 'var(--purple)'}
+ />
  {!isIT && (
- <circle className="donut-ring-fill" cx="70" cy="70" r="54" 
- stroke="var(--amber)" 
- strokeDasharray={`${(20 / 100) * (2 * Math.PI * 54)} ${2 * Math.PI * 54}`}
- strokeDashoffset={`-${(60 / 100) * (2 * Math.PI * 54)}`} />
+ <AnimatedRingCircle
+   cx={70}
+   cy={70}
+   r={54}
+   pct={20}
+   offsetPct={60}
+   stroke="var(--amber)"
+ />
  )}
  </svg>
  <div className="donut-inner-text">
- <div className="donut-value">{isIT ? `${taskPct}%` : '60%'}</div>
+ <div className="donut-value"><AnimatedNumber value={isIT ? taskPct : 60} suffix="%" useLocale={false} /></div>
  <div className="donut-label">{isIT ? 'Resolved' : 'Total Progress'}</div>
  </div>
  </div>
@@ -4018,7 +4090,7 @@ export function DepartmentsPage({ db, save, user }) {
  <span>Budget Utilization</span>
  <span>₹{(d.budget*(utilPct/100)).toLocaleString()} / ₹{d.budget?.toLocaleString()}</span>
  </div>
- <div className="progress-track progress-md" style={{marginBottom:18}}><div className="progress-fill" style={{width:`${utilPct}%`,background:d.color}}/></div>
+ <AnimatedProgressBar trackClassName="progress-track progress-md" pct={utilPct} color={d.color} trackStyle={{marginBottom:18}} />
  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
  <div style={{display:'flex'}}>
  {members.slice(0,4).map((m,i)=><img key={m.id} src={m.avatar} style={{width:28,height:28,borderRadius:'50%',border:'2px solid #fff',marginLeft:i?-8:0,objectFit:'cover'}} alt=""/>)}
@@ -4574,15 +4646,16 @@ export function LeavesPage({ db, save, user }) {
  </div>
  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{b.sub}</div>
  </div>
- <div style={{ fontFamily: 'Outfit', fontSize: 28, fontWeight: 900, color: b.c }}>{b.value}</div>
+ <div style={{ fontFamily: 'Outfit', fontSize: 28, fontWeight: 900, color: b.c }}><AnimatedNumber value={b.value} useLocale={false} /></div>
  </div>
  {b.tot != null && (
- <div className="progress-track progress-sm" style={{ marginBottom: 8, height: 8 }}>
- <div
- className="progress-fill"
- style={{ width: `${Math.min(100, (b.used / b.tot) * 100)}%`, background: b.c }}
+ <AnimatedProgressBar
+   trackClassName="progress-track progress-sm"
+   pct={Math.min(100, (b.used / b.tot) * 100)}
+   color={b.c}
+   height={8}
+   trackStyle={{ marginBottom: 8 }}
  />
- </div>
  )}
  <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>{b.hint}</div>
  </div>
@@ -5440,13 +5513,13 @@ export function AttendancePage({ db, save, user }) {
         {/* Month & Employee-aware Metrics */}
         <div className="r-grid-2" style={{ gap: 14 }}>
           {[
-            { v: metricPresentCount, l: effectiveEmpId === 'ALL' ? `Team Present (${selMonthName})` : `Days Present (${selMonthName})`, c: '#10B981', bg: '#D1FAE5' },
-            { v: metricLateCount, l: effectiveEmpId === 'ALL' ? `Team Late Arrivals` : `Late Arrivals (${selMonthName})`, c: '#F59E0B', bg: '#FEF3C7' },
-            { v: `${Math.round(metricTotalHours)}h`, l: effectiveEmpId === 'ALL' ? `Team Work Hours` : `Total Hours (${selMonthName})`, c: '#3B82F6', bg: '#DBEAFE' },
-            { v: `${metricOnTimeRate}%`, l: 'On-Time Rate', c: 'var(--accent)', bg: '#EDE9FE' }
+            { v: metricPresentCount, s: '', l: effectiveEmpId === 'ALL' ? `Team Present (${selMonthName})` : `Days Present (${selMonthName})`, c: '#10B981', bg: '#D1FAE5' },
+            { v: metricLateCount, s: '', l: effectiveEmpId === 'ALL' ? `Team Late Arrivals` : `Late Arrivals (${selMonthName})`, c: '#F59E0B', bg: '#FEF3C7' },
+            { v: Math.round(metricTotalHours), s: 'h', l: effectiveEmpId === 'ALL' ? `Team Work Hours` : `Total Hours (${selMonthName})`, c: '#3B82F6', bg: '#DBEAFE' },
+            { v: metricOnTimeRate, s: '%', l: 'On-Time Rate', c: 'var(--accent)', bg: '#EDE9FE' }
           ].map((s, i) => (
             <div key={i} className="card" style={{ padding: 20 }}>
-              <div style={{ fontSize: 28, fontFamily: 'Outfit', fontWeight: 900, color: s.c, marginBottom: 4 }}>{s.v}</div>
+              <div style={{ fontSize: 28, fontFamily: 'Outfit', fontWeight: 900, color: s.c, marginBottom: 4 }}><AnimatedNumber value={s.v} suffix={s.s} useLocale={false} /></div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>{s.l}</div>
             </div>
           ))}
@@ -8668,11 +8741,11 @@ export function OnboardingPage({ db, save, user }) {
  <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>{hire.role} · Starting {hire.start}</div>
  </div>
  <div style={{ textAlign: 'center', background: pct === 100 ? 'var(--green-light)' : 'var(--amber-light)', padding: '12px 20px', borderRadius: 16 }}>
- <div style={{ fontFamily: 'Outfit', fontSize: 36, fontWeight: 900, color: pctColor, lineHeight: 1 }}>{pct}%</div>
+ <div style={{ fontFamily: 'Outfit', fontSize: 36, fontWeight: 900, color: pctColor, lineHeight: 1 }}><AnimatedNumber value={pct} suffix="%" useLocale={false} /></div>
  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, marginTop: 2 }}>{done}/{hireTasks.length} tasks</div>
  </div>
  </div>
- <div style={{ marginBottom: 18 }}><div className="progress-track progress-lg"><div className="progress-fill" style={{ width: `${pct}%`, background: pctColor }} /></div></div>
+ <div style={{ marginBottom: 18 }}><AnimatedProgressBar trackClassName="progress-track progress-lg" pct={pct} color={pctColor} /></div>
  <div>
  {hireTasks.map(t => (
  <div key={t.id} className={`checklist-item ${t.done ? 'done' : ''}`}>
@@ -10787,13 +10860,17 @@ export function CredentialAuditorPage({ db, save, user }) {
  {/* SVG circular progress */}
  <svg width="110" height="110" viewBox="0 0 120 120">
  <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="10"/>
- <circle cx="60" cy="60" r="50" fill="none" 
- stroke={selectedAudit.score >= 85 ? 'var(--green)' : selectedAudit.score >= 50 ? 'var(--amber)' : 'var(--red)'} 
- strokeWidth="10"
- strokeDasharray="314.15" 
- strokeDashoffset={314.15 * (1 - selectedAudit.score / 100)}
- strokeLinecap="round" 
- transform="rotate(-90 60 60)"/>
+ <AnimatedRingCircle
+   cx={60}
+   cy={60}
+   r={50}
+   pct={selectedAudit.score}
+   stroke={selectedAudit.score >= 85 ? 'var(--green)' : selectedAudit.score >= 50 ? 'var(--amber)' : 'var(--red)'}
+   strokeWidth={10}
+   className=""
+   strokeLinecap="round"
+   transform="rotate(-90 60 60)"
+ />
  <text x="50%" y="55%" dominantBaseline="middle" textAnchor="middle" fill="#fff" fontFamily="Outfit" fontSize="24" fontWeight="900">
  {selectedAudit.score}%
  </text>
@@ -11275,6 +11352,7 @@ export function TargetMetricCard({ title, icon = 'target', current, target, unit
     <button
       type="button"
       className="metric-card glass-card"
+      data-interactive={onClick ? 'true' : undefined}
       onClick={onClick}
       style={{
         flex: '1 1 160px',
@@ -11297,11 +11375,15 @@ export function TargetMetricCard({ title, icon = 'target', current, target, unit
         <span className={`ui-badge ${pct >= 60 ? 'ui-badge-success' : 'ui-badge-danger'}`}>{status}</span>
       </div>
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>{title}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.03em' }}>{current}/{target}</div>
-      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{unit} · {weight}</div>
-      <div style={{ marginTop: 10, height: 6, borderRadius: 99, background: 'var(--bg-raised)', overflow: 'hidden' }}>
-        <div style={{ width: `${pct}%`, height: '100%', background: pct >= 60 ? 'var(--green)' : 'var(--amber)', borderRadius: 99 }} />
+      <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.03em' }}>
+        <AnimatedNumber value={Number(current) || 0} duration={450} />/{target}
       </div>
+      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{unit} · {weight}</div>
+      <AnimatedProgressBar
+        pct={pct}
+        color={pct >= 60 ? 'var(--green)' : 'var(--amber)'}
+        trackStyle={{ marginTop: 10, height: 6, borderRadius: 99, background: 'var(--bg-raised)' }}
+      />
     </button>
   );
 }
@@ -12682,7 +12764,8 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
  {employeePerformanceList.map(emp => (
  <div 
- key={emp.name} 
+ key={emp.name}
+ data-interactive={(isHR || isSA) ? 'true' : undefined}
  style={{ background: '#FFFFFF', borderRadius: 16, padding: 14, border: selectedEmployeeFilter === emp.name ? '2px solid var(--accent)' : '1px solid #E5E7EB', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', cursor: (isHR || isSA) ? 'pointer' : 'default' }}
  onClick={() => {
  if (isSA) {
@@ -12707,9 +12790,13 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  <span> {emp.sels}/{emp.targets?.sels ?? 3}</span>
  <span> {emp.jnds}/{emp.targets?.jnds ?? 1}</span>
  </div>
- <div style={{ background: '#E5E7EB', height: 6, borderRadius: 99, overflow: 'hidden' }}>
- <div style={{ width: `${emp.pct}%`, height: '100%', background: emp.pct >= 60 ? 'linear-gradient(90deg, #10B981 0%, #34D399 100%)' : 'linear-gradient(90deg, #F59E0B 0%, #EF4444 100%)', borderRadius: 99 }} />
- </div>
+ <AnimatedProgressBar
+   pct={emp.pct}
+   color={emp.pct >= 60 ? 'linear-gradient(90deg, #10B981 0%, #34D399 100%)' : 'linear-gradient(90deg, #F59E0B 0%, #EF4444 100%)'}
+   height={6}
+   trackStyle={{ background: '#E5E7EB', borderRadius: 99, overflow: 'hidden' }}
+   style={{ height: '100%', borderRadius: 99 }}
+ />
  </div>
  ))}
  </div>
@@ -13205,7 +13292,7 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  <div style={{ position: 'relative', width: 160, height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
  <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: doughnutGradient }} />
  <div style={{ position: 'absolute', inset: 20, background: '#FFFFFF', borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.06)' }}>
- <span style={{ fontSize: 26, fontWeight: 900, color: '#111827', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{totalCandidatesCount}</span>
+ <span style={{ fontSize: 26, fontWeight: 900, color: '#111827', fontFamily: "'Plus Jakarta Sans', sans-serif" }}><AnimatedNumber value={totalCandidatesCount} useLocale={false} /></span>
  <span style={{ fontSize: 9.5, fontWeight: 800, color: '#9CA3AF', letterSpacing: '0.6px' }}>CANDIDATES</span>
  </div>
  </div>
@@ -13221,11 +13308,11 @@ export function RecruitmentPage({ db, save, user, setView, setQuickViewUser, set
  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, textAlign: 'center', minWidth: 220 }}>
  <div style={{ background: '#F9FAFB', padding: '12px 14px', borderRadius: 14, border: '1px solid #F3F4F6' }}>
  <span style={{ fontSize: 10, color: '#6B7280', fontWeight: 800, letterSpacing: '0.4px' }}>TOTAL CANDIDATES</span>
- <div style={{ fontSize: 18, fontWeight: 900, color: '#111827', marginTop: 2 }}>{totalCandidatesCount}</div>
+ <div style={{ fontSize: 18, fontWeight: 900, color: '#111827', marginTop: 2 }}><AnimatedNumber value={totalCandidatesCount} useLocale={false} /></div>
  </div>
  <div style={{ background: '#F9FAFB', padding: '12px 14px', borderRadius: 14, border: '1px solid #F3F4F6' }}>
  <span style={{ fontSize: 10, color: '#6B7280', fontWeight: 800, letterSpacing: '0.4px' }}>TODAY'S ADDED</span>
- <div style={{ fontSize: 18, fontWeight: 900, color: '#111827', marginTop: 2 }}>{todayAddedCount}</div>
+ <div style={{ fontSize: 18, fontWeight: 900, color: '#111827', marginTop: 2 }}><AnimatedNumber value={todayAddedCount} useLocale={false} /></div>
  </div>
  </div>
  </div>
@@ -13380,10 +13467,8 @@ export function LearningPage() {
  </div>
  </div>
  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
- <div className="progress-track" style={{ flex: 1, background: 'var(--border)' }}>
- <div className="progress-fill" style={{ width: `${c.progress}%`, background: c.progress === 100 ? 'var(--green)' : 'var(--purple)' }} />
- </div>
- <span style={{ fontSize: 12, fontWeight: 700, minWidth: 32 }}>{c.progress}%</span>
+ <AnimatedProgressBar pct={c.progress} color={c.progress === 100 ? 'var(--green)' : 'var(--purple)'} trackStyle={{ flex: 1, background: 'var(--border)' }} />
+ <span style={{ fontSize: 12, fontWeight: 700, minWidth: 32 }}><AnimatedNumber value={c.progress} suffix="%" useLocale={false} /></span>
  </div>
  </div>
  ))}
@@ -13724,14 +13809,14 @@ export function ITTicketsPage({ db, save, user, setView }) {
  {/* DASHBOARD TOP KPI STATS */}
  <div className="stats-grid stagger" style={{ marginBottom: 24 }}>
  {[
- { l: 'Open Queue', v: totalOpen, bg: '#DBEAFE', ic: '#2563EB', icon: 'clock' },
- { l: 'SLA Overdue', v: totalOverdue, bg: '#FEE2E2', ic: '#DC2626', icon: 'file' },
- { l: 'Resolved', v: totalResolved, bg: '#D1FAE5', ic: '#059669', icon: 'card' },
- { l: 'SLA Compliance Rate', v: `${slaCompliance}%`, bg: '#F3E8FF', ic: 'var(--accent)', icon: 'trending' }
+ { l: 'Open Queue', v: totalOpen, s: '', bg: '#DBEAFE', ic: '#2563EB', icon: 'clock' },
+ { l: 'SLA Overdue', v: totalOverdue, s: '', bg: '#FEE2E2', ic: '#DC2626', icon: 'file' },
+ { l: 'Resolved', v: totalResolved, s: '', bg: '#D1FAE5', ic: '#059669', icon: 'card' },
+ { l: 'SLA Compliance Rate', v: slaCompliance, s: '%', bg: '#F3E8FF', ic: 'var(--accent)', icon: 'trending' }
  ].map((s, i) => (
  <div key={i} className="stat-c">
  <div className="stat-icon-wrap" style={{ background: s.bg }}><IC n={s.icon} s={20} c={s.ic}/></div>
- <div><div className="stat-label">{s.l}</div><div className="stat-value">{s.v}</div></div>
+ <div><div className="stat-label">{s.l}</div><div className="stat-value"><AnimatedNumber value={s.v} suffix={s.s} useLocale={false} /></div></div>
  </div>
  ))}
  </div>
@@ -14070,9 +14155,7 @@ export function ITTicketsPage({ db, save, user, setView }) {
  <span>Total Tickets Resolved</span>
  <span style={{ color: '#059669' }}>{totalResolved} / {tickets.length} ({slaCompliance}%)</span>
  </div>
- <div className="progress-track" style={{ height: 12, background: '#E2E8F0', borderRadius: 99 }}>
- <div className="progress-fill" style={{ width: `${slaCompliance}%`, background: '#059669', borderRadius: 99 }} />
- </div>
+ <AnimatedProgressBar pct={slaCompliance} color="#059669" height={12} trackStyle={{ background: '#E2E8F0', borderRadius: 99 }} style={{ borderRadius: 99 }} />
  </div>
  </div>
 
@@ -14190,7 +14273,7 @@ export function ITTicketsPage({ db, save, user, setView }) {
  </div>
  <div>
  <span style={{ color: '#64748B' }}>SLA Target:</span>{''}
- <strong style={{ color: isTicketOverdue(selectedTicket) ? '#DC2626' : '#059669' }}>
+ <strong style={{ color: isTicketOverdue(selectedTicket) ? '#DC2626' : '#059669' }} className={isTicketOverdue(selectedTicket) ? 'm-attention-pulse' : ''}>
  {isTicketOverdue(selectedTicket) ? ' BREACHED' : new Date(selectedTicket.sla_due_at).toLocaleString()}
  </strong>
  </div>

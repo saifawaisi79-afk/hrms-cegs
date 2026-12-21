@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePathname } from 'next/navigation';
 import { AppHeader } from './AppHeader';
+import { PageTransition, PresenceBanner } from '@/components/motion';
 import { useApp } from '@/contexts/AppContext';
 import {
   EmployeeQuickViewModal,
@@ -43,6 +45,7 @@ export function AppShell({ children }) {
   } = useApp();
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const pathname = usePathname();
   const [nowTime, setNowTime] = useState(() => new Date());
   const [systemAlert, setSystemAlert] = useState(null);
   const [dismissedAlert, setDismissedAlert] = useState(false);
@@ -222,59 +225,63 @@ export function AppShell({ children }) {
   return (
     <div className="app-shell">
       <AppHeader />
-      {systemAlert && !dismissedAlert && (
-        <div
-          style={{
-            background:
-              systemAlert.stopped || systemAlert.level === 'urgent'
-                ? 'linear-gradient(90deg, #dc2626 0%, #b91c1c 100%)'
-                : systemAlert.level === 'warning'
-                ? 'linear-gradient(90deg, #d97706 0%, #b45309 100%)'
-                : 'linear-gradient(90deg, #0284c7 0%, #0369a1 100%)',
-            color: '#ffffff',
-            padding: '10px 20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-            fontSize: 13,
-            fontWeight: 600,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-            zIndex: 90,
-            position: 'relative',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
-            <span style={{ fontSize: 16 }}>
-              {systemAlert.stopped ? '🚨' : systemAlert.level === 'warning' ? '⚠️' : '📢'}
-            </span>
-            <span>
-              <strong>{systemAlert.stopped ? 'HRMS EMERGENCY PAUSE: ' : 'ANNOUNCEMENT: '}</strong>
-              {systemAlert.message || (systemAlert.stopped ? 'HRMS operations are temporarily paused by administration. All attendance records are protected.' : '')}
-            </span>
+      <PresenceBanner visible={Boolean(systemAlert && !dismissedAlert)}>
+        {systemAlert && (
+          <div
+            style={{
+              background:
+                systemAlert.stopped || systemAlert.level === 'urgent'
+                  ? 'linear-gradient(90deg, #dc2626 0%, #b91c1c 100%)'
+                  : systemAlert.level === 'warning'
+                  ? 'linear-gradient(90deg, #d97706 0%, #b45309 100%)'
+                  : 'linear-gradient(90deg, #0284c7 0%, #0369a1 100%)',
+              color: '#ffffff',
+              padding: '10px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 16,
+              fontSize: 13,
+              fontWeight: 600,
+              boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+              zIndex: 90,
+              position: 'relative',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+              <span style={{ fontSize: 16 }}>
+                {systemAlert.stopped ? '🚨' : systemAlert.level === 'warning' ? '⚠️' : '📢'}
+              </span>
+              <span>
+                <strong>{systemAlert.stopped ? 'HRMS EMERGENCY PAUSE: ' : 'ANNOUNCEMENT: '}</strong>
+                {systemAlert.message || (systemAlert.stopped ? 'HRMS operations are temporarily paused by administration. All attendance records are protected.' : '')}
+              </span>
+            </div>
+            {!systemAlert.stopped && (
+              <button
+                type="button"
+                onClick={() => setDismissedAlert(true)}
+                style={{
+                  background: 'rgba(255,255,255,0.2)',
+                  border: 'none',
+                  color: '#fff',
+                  borderRadius: 4,
+                  padding: '3px 8px',
+                  cursor: 'pointer',
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
+              >
+                Dismiss
+              </button>
+            )}
           </div>
-          {!systemAlert.stopped && (
-            <button
-              type="button"
-              onClick={() => setDismissedAlert(true)}
-              style={{
-                background: 'rgba(255,255,255,0.2)',
-                border: 'none',
-                color: '#fff',
-                borderRadius: 4,
-                padding: '3px 8px',
-                cursor: 'pointer',
-                fontSize: 11,
-                fontWeight: 700,
-              }}
-            >
-              Dismiss
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </PresenceBanner>
       <div className="main-area">
-        <div className="page-content">{children}</div>
+        <div className="page-content">
+          <PageTransition routeKey={pathname}>{children}</PageTransition>
+        </div>
       </div>
 
       <Modal

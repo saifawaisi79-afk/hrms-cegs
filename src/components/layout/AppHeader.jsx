@@ -3,7 +3,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { AnimatePresence, m } from 'framer-motion';
 import { Menu, X, ChevronDown, ShieldAlert } from 'lucide-react';
+import { MOTION_DURATIONS, MOTION_EASE } from '@/lib/motion';
 import { useApp } from '@/contexts/AppContext';
 import { IC } from '@/components/hrms/HrmsLegacy';
 import { isNavGroupActive } from '@/lib/nav';
@@ -25,24 +27,38 @@ function MobileNavSection({ title, items, onNavigate }) {
         <span>{title}</span>
         <ChevronDown
           size={18}
-          style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}
+          style={{
+            transform: open ? 'rotate(180deg)' : 'none',
+            transition: 'transform var(--m-dur-base, 200ms) var(--m-ease-enter, cubic-bezier(0.16, 1, 0.3, 1))',
+          }}
         />
       </button>
-      {open && (
-        <div className="mobile-nav-links">
-          {items.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="mobile-nav-link"
-              onClick={onNavigate}
-            >
-              <IC n={item.icon} s={16} />
-              <span>{item.label}</span>
-            </Link>
-          ))}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <m.div
+            key="mobile-nav-links"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: MOTION_DURATIONS.base, ease: MOTION_EASE.enter }}
+            style={{ overflow: 'hidden' }}
+          >
+            <div className="mobile-nav-links">
+              {items.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="mobile-nav-link"
+                  onClick={onNavigate}
+                >
+                  <IC n={item.icon} s={16} />
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -103,6 +119,19 @@ export function AppHeader() {
   const avatarSrc = user?.avatar_url || user?.avatar;
   const isSuperAdmin = String(user?.role || '').toLowerCase() === 'super_admin';
   const [reqActionsCount, setReqActionsCount] = useState(0);
+  const prevUnreadRef = useRef(unread);
+  const [bellWiggling, setBellWiggling] = useState(false);
+
+  useEffect(() => {
+    if (unread > prevUnreadRef.current) {
+      setBellWiggling(true);
+      const t = setTimeout(() => setBellWiggling(false), 500);
+      prevUnreadRef.current = unread;
+      return () => clearTimeout(t);
+    }
+    prevUnreadRef.current = unread;
+    return undefined;
+  }, [unread]);
 
   useEffect(() => {
     if (!isSuperAdmin || typeof window === 'undefined') return undefined;
@@ -238,6 +267,8 @@ export function AppHeader() {
               <span>Actions</span>
               {reqActionsCount > 0 && (
                 <span
+                  key={`req-${reqActionsCount}`}
+                  className="m-badge-pop"
                   style={{
                     background: '#DC2626',
                     color: '#FFFFFF',
@@ -271,7 +302,11 @@ export function AppHeader() {
             onClick={() => setShowMessengerInbox(true)}
           >
             <IC n="message" s={16} />
-            {unreadMsgCount > 0 && <span className="hdr-badge">{unreadMsgCount}</span>}
+            {unreadMsgCount > 0 && (
+              <span key={`msg-${unreadMsgCount}`} className="hdr-badge m-badge-pop">
+                {unreadMsgCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -280,8 +315,14 @@ export function AppHeader() {
             aria-label="Notifications"
             onClick={() => navigate('notifications')}
           >
-            <IC n="bell" s={16} />
-            {unread > 0 && <span className="hdr-badge">{unread}</span>}
+            <span className={bellWiggling ? 'm-bell-wiggle' : undefined} style={{ display: 'inline-flex' }}>
+              <IC n="bell" s={16} />
+            </span>
+            {unread > 0 && (
+              <span key={`notif-${unread}`} className="hdr-badge m-badge-pop">
+                {unread}
+              </span>
+            )}
           </button>
           <button
             type="button"

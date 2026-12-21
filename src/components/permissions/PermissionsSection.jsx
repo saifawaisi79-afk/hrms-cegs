@@ -1,4 +1,5 @@
 'use client';
+import { MotionToast } from '@/components/motion';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 
@@ -804,29 +805,14 @@ export function PermissionsSection({ db, save, user }) {
   return (
     <div className="anim-fadeup" style={{ paddingBottom: 40 }}>
       {/* Toast Feedback Notification */}
-      {feedback.msg && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 9999,
-            background: feedback.type === 'error' ? '#EF4444' : '#10B981',
-            color: '#FFFFFF',
-            padding: '12px 20px',
-            borderRadius: 12,
-            fontWeight: 700,
-            fontSize: 14,
-            boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <span>{feedback.type === 'error' ? '⚠️' : '✅'}</span>
-          <span>{feedback.msg}</span>
-        </div>
-      )}
+      <MotionToast
+        show={Boolean(feedback.msg)}
+        message={feedback.msg}
+        type={feedback.type === 'error' ? 'error' : 'success'}
+        onDismiss={() => setFeedback({ msg: '', type: 'info' })}
+        duration={4500}
+        style={{ top: 24, bottom: 'auto' }}
+      />
 
       {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>

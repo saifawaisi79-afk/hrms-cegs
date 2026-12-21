@@ -1,4 +1,5 @@
 'use client';
+import { MotionToast } from '@/components/motion';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -3324,30 +3325,13 @@ export function FinanceInvoicesView() {
   return (
     <div className="feature-page finance-invoices-page feature-page-inner" style={{ paddingBlock: 12, maxWidth: 1400, margin: '0 auto' }}>
       {/* FLOATING FEEDBACK TOAST */}
-      {feedback && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 24,
-            right: 24,
-            background: '#0F172A',
-            color: '#FFFFFF',
-            padding: '12px 20px',
-            borderRadius: 14,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.25)',
-            zIndex: 10000,
-            fontSize: 13.5,
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-        >
-          <span style={{ color: '#10B981' }}>✓</span>
-          <span>{feedback}</span>
-        </div>
-      )}
+      <MotionToast
+        show={Boolean(feedback)}
+        message={feedback || ''}
+        type="success"
+        onDismiss={() => setFeedback?.('')}
+        duration={4000}
+      />
 
       {/* TOP HEADER SECTION */}
       <div

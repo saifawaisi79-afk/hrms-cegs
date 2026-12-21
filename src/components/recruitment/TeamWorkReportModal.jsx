@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import { AnimatePresence, m } from 'framer-motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 import { normalizeCandidateDate, todayIsoDate, formatSheetDateDisplay } from '@/lib/candidate-dates';
 import { employeeNamesMatch } from '@/lib/recruiter-names';
 
@@ -833,39 +835,50 @@ export function TeamWorkReportModal({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 23, 42, 0.72)',
-        backdropFilter: 'blur(8px)',
-        zIndex: 99999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{
-          background: '#FFFFFF',
-          borderRadius: 24,
-          maxWidth: 780,
-          width: '100%',
-          maxHeight: '90vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-          border: '1px solid #E5E7EB',
-          overflow: 'hidden',
-          animation: 'fadeIn 0.2s ease',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <m.div
+          key="team-report-backdrop"
+          variants={backdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 99999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+        >
+          <m.div
+            key="team-report-panel"
+            variants={dialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            style={{
+              background: '#FFFFFF',
+              borderRadius: 24,
+              maxWidth: 780,
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              border: '1px solid #E5E7EB',
+              overflow: 'hidden',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
         {/* Modal Header */}
         <div
           style={{
@@ -1214,8 +1227,10 @@ export function TeamWorkReportModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </m.div>
+    </m.div>
+      )}
+    </AnimatePresence>
   );
 }
 

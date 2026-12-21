@@ -24,6 +24,7 @@ import {
   sortItemsByCurrentMonthFirst,
 } from '@/lib/finance-data';
 import { extractClearedInvoicesFromApi } from '@/lib/client-invoice-rules';
+import { AnimatedNumber, PresenceBanner } from '@/components/motion';
 
 export function BillClearedSection({
   apiInvoices = null,
@@ -53,7 +54,7 @@ export function BillClearedSection({
           setClearedInvoices(extractClearedInvoicesFromApi(data));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [apiInvoices]);
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export function BillClearedSection({
           .then((data) => {
             if (Array.isArray(data)) setClearedInvoices(extractClearedInvoicesFromApi(data));
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     };
     window.addEventListener('finance_storage_update', handleUpdate);
@@ -329,7 +330,7 @@ export function BillClearedSection({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Cleared Invoices</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{metrics.count}</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginTop: 4 }}><AnimatedNumber value={metrics.count} useLocale={false} /></div>
           <div style={{ fontSize: 11.5, color: '#059669', fontWeight: 600, marginTop: 4 }}>
             Paid in Payments &amp; Invoices
           </div>
@@ -347,7 +348,7 @@ export function BillClearedSection({
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total Basic Amount</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            {inr(metrics.totalBasic)}
+            <AnimatedNumber value={Math.round(Number(metrics.totalBasic) || 0)} prefix="₹" />
           </div>
           <div style={{ fontSize: 11.5, color: '#2563EB', fontWeight: 600, marginTop: 4 }}>
             Pre-GST seat billing value
@@ -366,7 +367,7 @@ export function BillClearedSection({
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total GST (18%)</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
-            {inr(metrics.totalGst)}
+            <AnimatedNumber value={Math.round(Number(metrics.totalGst) || 0)} prefix="₹" />
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 600, marginTop: 4 }}>
             CGST + SGST (9% + 9%)
@@ -385,7 +386,7 @@ export function BillClearedSection({
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total Invoice Cleared</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#059669', marginTop: 4 }}>
-            {inr(metrics.totalValue)}
+            <AnimatedNumber value={Math.round(Number(metrics.totalValue) || 0)} prefix="₹" />
           </div>
           <div style={{ fontSize: 11.5, color: '#059669', fontWeight: 600, marginTop: 4 }}>
             Matches Payments &amp; Invoices ({inr(metrics.totalReceived)} received)
@@ -404,7 +405,7 @@ export function BillClearedSection({
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>GST Reconciled</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-            {metrics.gstReconciledCount} Invoices
+            <AnimatedNumber value={metrics.gstReconciledCount} useLocale={false} /> Invoices
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600, marginTop: 4 }}>
             Form GST INV-1 verified
@@ -895,32 +896,32 @@ export function BillClearedSection({
               </div>
 
               <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-              <table style={{ width: '100%', minWidth: 540, borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
-                <thead>
-                  <tr style={{ background: '#F1F5F9', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
-                    <th style={{ padding: '8px 10px' }}>INSTANCE #</th>
-                    <th style={{ padding: '8px 10px' }}>INVOICE NO</th>
-                    <th style={{ padding: '8px 10px' }}>DATE</th>
-                    <th style={{ padding: '8px 10px' }}>SEATS</th>
-                    <th className="th-num" style={{ padding: '8px 10px' }}>BI</th>
-                    <th className="th-num" style={{ padding: '8px 10px' }}>AI</th>
-                    <th style={{ padding: '8px 10px' }}>STATUS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {duplicateInspectGroup.items.map((item, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '8px 10px', fontWeight: 700, color: '#64748B' }}>Row Entry #{idx + 1}</td>
-                      <td style={{ padding: '8px 10px', fontWeight: 800, color: '#0F172A' }}>{item.invoiceNo}</td>
-                      <td style={{ padding: '8px 10px', color: '#334155' }}>{item.invoiceDate}</td>
-                      <td style={{ padding: '8px 10px', fontWeight: 700 }}>{item.candidateCount} Seats</td>
-                      <td className="td-num" style={{ padding: '8px 10px', fontWeight: 700, color: '#059669' }}>{inr(item.bi)}</td>
-                      <td className="td-num" style={{ padding: '8px 10px', fontWeight: 700, color: '#7C3AED' }}>{inr(item.ai)}</td>
-                      <td style={{ padding: '8px 10px', color: '#0F766E' }}>{item.status}</td>
+                <table style={{ width: '100%', minWidth: 540, borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: '#F1F5F9', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
+                      <th style={{ padding: '8px 10px' }}>INSTANCE #</th>
+                      <th style={{ padding: '8px 10px' }}>INVOICE NO</th>
+                      <th style={{ padding: '8px 10px' }}>DATE</th>
+                      <th style={{ padding: '8px 10px' }}>SEATS</th>
+                      <th className="th-num" style={{ padding: '8px 10px' }}>BI</th>
+                      <th className="th-num" style={{ padding: '8px 10px' }}>AI</th>
+                      <th style={{ padding: '8px 10px' }}>STATUS</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {duplicateInspectGroup.items.map((item, idx) => (
+                      <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <td style={{ padding: '8px 10px', fontWeight: 700, color: '#64748B' }}>Row Entry #{idx + 1}</td>
+                        <td style={{ padding: '8px 10px', fontWeight: 800, color: '#0F172A' }}>{item.invoiceNo}</td>
+                        <td style={{ padding: '8px 10px', color: '#334155' }}>{item.invoiceDate}</td>
+                        <td style={{ padding: '8px 10px', fontWeight: 700 }}>{item.candidateCount} Seats</td>
+                        <td className="td-num" style={{ padding: '8px 10px', fontWeight: 700, color: '#059669' }}>{inr(item.bi)}</td>
+                        <td className="td-num" style={{ padding: '8px 10px', fontWeight: 700, color: '#7C3AED' }}>{inr(item.ai)}</td>
+                        <td style={{ padding: '8px 10px', color: '#0F766E' }}>{item.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>

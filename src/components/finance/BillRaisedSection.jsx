@@ -27,7 +27,7 @@ import {
   formatMonthLabel,
   sortItemsByCurrentMonthFirst,
 } from '@/lib/finance-data';
-import { extractRaisedInvoicesFromApi } from '@/lib/client-invoice-rules';
+import { AnimatedNumber, MotionToast } from '@/components/motion';
 
 /**
  * Normalizes and deduplicates live raised & pending invoices strictly from Payments & Invoices.
@@ -367,29 +367,12 @@ export function BillRaisedSection({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* TOAST FEEDBACK */}
-      {toastMsg && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 24,
-            right: 24,
-            zIndex: 9999,
-            backgroundColor: '#0F172A',
-            color: '#FFFFFF',
-            padding: '12px 20px',
-            borderRadius: 12,
-            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-            fontSize: 13.5,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <CheckCircle size={18} color="#10B981" />
-          <span>{toastMsg}</span>
-        </div>
-      )}
+      <MotionToast
+        show={Boolean(toastMsg)}
+        message={toastMsg || ''}
+        type="success"
+        duration={4000}
+      />
 
       {/* HEADER & CONTROLS */}
       <div
@@ -469,7 +452,7 @@ export function BillRaisedSection({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Invoices Raised</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{metrics.count}</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginTop: 4 }}><AnimatedNumber value={metrics.count} useLocale={false} /></div>
           <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600, marginTop: 4 }}>
             Pending in Payments &amp; Invoices
           </div>
@@ -486,7 +469,7 @@ export function BillRaisedSection({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total Basic Amount</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>{inr(metrics.totalBasic)}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: '#2563EB', marginTop: 4 }}><AnimatedNumber value={Math.round(Number(metrics.totalBasic) || 0)} prefix="₹" /></div>
           <div style={{ fontSize: 11.5, color: '#2563EB', fontWeight: 600, marginTop: 4 }}>
             Pre-GST seat billing total
           </div>
@@ -503,7 +486,7 @@ export function BillRaisedSection({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>Total GST (18%)</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>{inr(metrics.totalGst)}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}><AnimatedNumber value={Math.round(Number(metrics.totalGst) || 0)} prefix="₹" /></div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 600, marginTop: 4 }}>
             CGST + SGST (9% + 9%)
           </div>

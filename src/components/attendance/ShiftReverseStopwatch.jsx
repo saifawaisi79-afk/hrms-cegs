@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'framer-motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 import { Clock, CheckCircle2, Play, LogIn, AlertTriangle, LogOut } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { toIsoDate } from '@/lib/auto-absent';
@@ -670,52 +672,64 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
     </aside>
 
     {/* Early Clock-Out Warning & Half-Day Absent Deduction Modal */}
-    {showEarlyModal && mounted && typeof document !== 'undefined'
+    {mounted && typeof document !== 'undefined'
       ? createPortal(
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              top: 0,
-              left: 0,
-              width: '100vw',
-              height: '100vh',
-              zIndex: 999999,
-              background: 'rgba(15, 23, 42, 0.45)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '24px 16px',
-              overflowY: 'auto',
-              boxSizing: 'border-box',
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !isClockingOut) setShowEarlyModal(false);
-            }}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div
-              style={{
-                background: '#ffffff',
-                border: `1px solid ${isPenaltyWarning ? '#fca5a5' : '#e2e8f0'}`,
-                boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04)',
-                borderRadius: 22,
-                maxWidth: 480,
-                width: '100%',
-                maxHeight: 'min(90vh, 660px)',
-                overflowY: 'auto',
-                padding: 24,
-                color: '#0f172a',
-                fontFamily: 'inherit',
-                margin: 'auto',
-                position: 'relative',
-                boxSizing: 'border-box',
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
+          <AnimatePresence>
+            {showEarlyModal && (
+              <m.div
+                key="early-modal-backdrop"
+                variants={backdropVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  top: 0,
+                  left: 0,
+                  width: '100vw',
+                  height: '100vh',
+                  zIndex: 999999,
+                  background: 'rgba(15, 23, 42, 0.45)',
+                  backdropFilter: 'blur(8px)',
+                  WebkitBackdropFilter: 'blur(8px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '24px 16px',
+                  overflowY: 'auto',
+                  boxSizing: 'border-box',
+                }}
+                onClick={(e) => {
+                  if (e.target === e.currentTarget && !isClockingOut) setShowEarlyModal(false);
+                }}
+                role="dialog"
+                aria-modal="true"
+              >
+                <m.div
+                  key="early-modal-panel"
+                  variants={dialogVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  style={{
+                    background: '#ffffff',
+                    border: `1px solid ${isPenaltyWarning ? '#fca5a5' : '#e2e8f0'}`,
+                    boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04)',
+                    borderRadius: 22,
+                    maxWidth: 480,
+                    width: '100%',
+                    maxHeight: 'min(90vh, 660px)',
+                    overflowY: 'auto',
+                    padding: 24,
+                    color: '#0f172a',
+                    fontFamily: 'inherit',
+                    margin: 'auto',
+                    position: 'relative',
+                    boxSizing: 'border-box',
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
               {/* Header */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #f1f5f9' }}>
                 <div
@@ -879,8 +893,10 @@ export function ShiftReverseStopwatch({ currentUser, db, save }) {
                     : 'Confirm Early Clock Out'}
                 </button>
               </div>
-            </div>
-          </div>,
+            </m.div>
+          </m.div>
+            )}
+          </AnimatePresence>,
           document.body
         )
       : null}

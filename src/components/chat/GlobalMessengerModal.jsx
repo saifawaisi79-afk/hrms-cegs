@@ -1,4 +1,6 @@
 'use client';
+import { m } from 'framer-motion';
+import { MOTION_SPRING } from '@/lib/motion';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, IC } from '@/components/hrms/HrmsLegacy';
@@ -866,14 +868,29 @@ export function GlobalMessengerModal({
                   fontWeight: 800,
                   border: 'none',
                   cursor: 'pointer',
-                  background: activeTab === 'direct' ? '#FFFFFF' : 'transparent',
+                  background: 'transparent',
                   color: activeTab === 'direct' ? 'var(--accent, #7C3AED)' : 'var(--text-muted, #64748B)',
-                  boxShadow: activeTab === 'direct' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
-                  transition: 'all 0.2s',
+                  position: 'relative',
+                  transition: 'color 0.2s',
                 }}
               >
-                <IC n="message" s={14} />
-                <span>Direct ({colleagues.length})</span>
+                {activeTab === 'direct' && (
+                  <m.span
+                    layoutId="messenger-tab-pill"
+                    transition={MOTION_SPRING}
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 10,
+                      background: '#FFFFFF',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
+                      zIndex: 0,
+                    }}
+                  />
+                )}
+                <IC n="message" s={14} style={{ position: 'relative', zIndex: 1 }} />
+                <span style={{ position: 'relative', zIndex: 1 }}>Direct ({colleagues.length})</span>
               </button>
 
               <button
@@ -890,14 +907,29 @@ export function GlobalMessengerModal({
                   fontWeight: 800,
                   border: 'none',
                   cursor: 'pointer',
-                  background: activeTab === 'groups' ? '#FFFFFF' : 'transparent',
+                  background: 'transparent',
                   color: activeTab === 'groups' ? '#059669' : 'var(--text-muted, #64748B)',
-                  boxShadow: activeTab === 'groups' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
-                  transition: 'all 0.2s',
+                  position: 'relative',
+                  transition: 'color 0.2s',
                 }}
               >
-                <IC n="users" s={14} />
-                <span>Groups ({groups.length})</span>
+                {activeTab === 'groups' && (
+                  <m.span
+                    layoutId="messenger-tab-pill"
+                    transition={MOTION_SPRING}
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 10,
+                      background: '#FFFFFF',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
+                      zIndex: 0,
+                    }}
+                  />
+                )}
+                <IC n="users" s={14} style={{ position: 'relative', zIndex: 1 }} />
+                <span style={{ position: 'relative', zIndex: 1 }}>Groups ({groups.length})</span>
               </button>
             </div>
 

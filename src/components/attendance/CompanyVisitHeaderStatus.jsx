@@ -2,6 +2,9 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'framer-motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
+import { PresenceBanner } from '@/components/motion';
 import {
   Building2,
   Car,
@@ -231,17 +234,32 @@ export function CompanyVisitHeaderStatus({ currentUser, db, save }) {
       </button>
 
       {/* Modern High-End Popup Modal: Today's Status > Company Visit > Back to Office */}
-      {modalOpen && mounted && typeof document !== 'undefined'
+      {mounted && typeof document !== 'undefined'
         ? createPortal(
-            <div
-              className="visit-modal-backdrop"
-              onClick={(e) => {
-                if (e.target === e.currentTarget && !isSubmitting) setModalOpen(false);
-              }}
-              role="dialog"
-              aria-modal="true"
-            >
-              <div className="visit-modal-container" onClick={(e) => e.stopPropagation()}>
+            <AnimatePresence>
+              {modalOpen && (
+                <m.div
+                  key="visit-modal-backdrop"
+                  variants={backdropVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="visit-modal-backdrop"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget && !isSubmitting) setModalOpen(false);
+                  }}
+                  role="dialog"
+                  aria-modal="true"
+                >
+                  <m.div
+                    key="visit-modal-container"
+                    variants={dialogVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    className="visit-modal-container"
+                    onClick={(e) => e.stopPropagation()}
+                  >
             {/* Modal Header */}
             <div className="visit-modal-header">
               <div className="visit-modal-title-wrap">
@@ -283,12 +301,12 @@ export function CompanyVisitHeaderStatus({ currentUser, db, save }) {
             </div>
 
             {/* Feedback Alert if just updated */}
-            {feedbackMsg && (
-              <div className="visit-feedback-alert">
+            <PresenceBanner visible={Boolean(feedbackMsg)}>
+              <div className="visit-feedback-alert" role="status" aria-live="polite">
                 <CheckCircle2 size={16} />
                 <span>{feedbackMsg}</span>
               </div>
-            )}
+            </PresenceBanner>
 
             {/* Current Status & Action Panel */}
             <div className="visit-action-card">
@@ -439,8 +457,10 @@ export function CompanyVisitHeaderStatus({ currentUser, db, save }) {
                 </div>
               )}
             </div>
-          </div>
-        </div>,
+          </m.div>
+        </m.div>
+              )}
+            </AnimatePresence>,
         document.body
       )
     : null}

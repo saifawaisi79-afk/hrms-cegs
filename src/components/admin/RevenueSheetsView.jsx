@@ -1,4 +1,7 @@
 'use client';
+import { m } from 'framer-motion';
+import { AnimatedNumber, PresenceBanner } from '@/components/motion';
+import { MOTION_SPRING } from '@/lib/motion';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -538,6 +541,7 @@ function RevenueSheetsInner({ user }) {
         }
       />
 
+      <PresenceBanner show={Boolean(error)}>
       {error && (
         <div
           role="alert"
@@ -558,6 +562,7 @@ function RevenueSheetsInner({ user }) {
           <span>{error}</span>
         </div>
       )}
+      </PresenceBanner>
 
       {/* Top KPI Cards */}
       <div className="r-kpi-4">
@@ -574,7 +579,7 @@ function RevenueSheetsInner({ user }) {
             Monthly Revenue ({data?.monthLabel || 'Nov 2026'})
           </div>
           <div style={{ fontSize: 26, fontWeight: 900, color: '#064E3B', marginTop: 4 }}>
-            {loading ? '—' : formatInr(data?.totals?.revenue || 0)}
+            {loading ? '—' : <AnimatedNumber value={Math.round(Number(data?.totals?.revenue) || 0)} prefix="₹" />}
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: '#059669', marginTop: 4 }}>
             Active joiners payout total
@@ -586,7 +591,7 @@ function RevenueSheetsInner({ user }) {
             Active Joiners
           </div>
           <div style={{ fontSize: 26, fontWeight: 900, color: '#0F172A', marginTop: 4 }}>
-            {loading ? '—' : data?.totals?.joiners ?? 0}
+            {loading ? '—' : <AnimatedNumber value={data?.totals?.joiners ?? 0} useLocale={false} />}
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: data?.totals?.inactiveJoiners ? '#DC2626' : '#64748B', marginTop: 4 }}>
             {data?.totals?.inactiveJoiners || 0} inactive/dropped deducted
@@ -598,7 +603,7 @@ function RevenueSheetsInner({ user }) {
             Avg Revenue / Joiner
           </div>
           <div style={{ fontSize: 26, fontWeight: 900, color: '#1E3A8A', marginTop: 4 }}>
-            {loading ? '—' : formatInr(data?.totals?.avgRevenuePerJoiner || 0)}
+            {loading ? '—' : <AnimatedNumber value={Math.round(Number(data?.totals?.avgRevenuePerJoiner) || 0)} prefix="₹" />}
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748B', marginTop: 4 }}>
             Across {data?.companySummary?.length || 0} client companies
@@ -610,7 +615,11 @@ function RevenueSheetsInner({ user }) {
             Walk-ins &amp; Selections
           </div>
           <div style={{ fontSize: 26, fontWeight: 900, color: '#0F172A', marginTop: 4 }}>
-            {loading ? '—' : `${data?.totals?.walkins ?? 0} / ${data?.totals?.selections ?? 0}`}
+            {loading ? '—' : (
+              <>
+                <AnimatedNumber value={data?.totals?.walkins ?? 0} useLocale={false} /> / <AnimatedNumber value={data?.totals?.selections ?? 0} useLocale={false} />
+              </>
+            )}
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748B', marginTop: 4 }}>
             Over {data?.totals?.workingDays || 0} working days
@@ -657,10 +666,25 @@ function RevenueSheetsInner({ user }) {
                   color: active ? '#FFFFFF' : '#334155',
                   cursor: 'pointer',
                   transition: 'all 0.15s ease',
+                  position: 'relative',
                 }}
               >
                 <Icon size={14} />
                 <span>{t.label}</span>
+                {active && (
+                  <m.span
+                    layoutId="rev-tab-indicator"
+                    transition={MOTION_SPRING}
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: -2,
+                      borderRadius: 99,
+                      border: '2px solid #1E40AF',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                )}
               </button>
             );
           })}

@@ -1,4 +1,7 @@
 'use client';
+import { AnimatePresence, m } from 'framer-motion';
+import { AnimatedNumber } from '@/components/motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -207,7 +210,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
               <IC n="activity" s={18} />
             </div>
           </div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#0f172a' }}>{stats.total}</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#0f172a' }}><AnimatedNumber value={stats.total} /></div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Cumulative technical tasks</div>
         </div>
 
@@ -221,7 +224,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
               <IC n="clock" s={18} />
             </div>
           </div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#d97706' }}>{stats.pending}</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#d97706' }}><AnimatedNumber value={stats.pending} /></div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Assigned & Acknowledged</div>
         </div>
 
@@ -235,7 +238,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
               <IC n="trending" s={18} />
             </div>
           </div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#2563eb' }}>{stats.in_progress}</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#2563eb' }}><AnimatedNumber value={stats.in_progress} /></div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Currently under development</div>
         </div>
 
@@ -249,7 +252,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
               <IC n="check" s={18} />
             </div>
           </div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#16a34a' }}>{stats.completed}</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#16a34a' }}><AnimatedNumber value={stats.completed} /></div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Reviewed & approved by HR</div>
         </div>
 
@@ -278,7 +281,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
               <IC n="alert" s={18} />
             </div>
           </div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: stats.overdue > 0 ? '#e11d48' : '#0f172a' }}>{stats.overdue}</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: stats.overdue > 0 ? '#e11d48' : '#0f172a' }}><AnimatedNumber value={stats.overdue} /></div>
           <div style={{ fontSize: 12, color: stats.overdue > 0 ? '#e11d48' : '#94a3b8', marginTop: 4 }}>Past assigned deadline</div>
         </div>
       </div>
@@ -320,6 +323,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                 {todayTasks.map((t) => (
                   <div
                     key={t.id}
+                    data-interactive="true"
                     onClick={() => setSelectedTask(t)}
                     style={{
                       padding: '16px',
@@ -378,6 +382,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                 {upcomingTasks.map((t) => (
                   <div
                     key={t.id}
+                    data-interactive="true"
                     onClick={() => setSelectedTask(t)}
                     style={{
                       padding: '12px 14px',
@@ -419,6 +424,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                 {completedTasks.map((t) => (
                   <div
                     key={t.id}
+                    data-interactive="true"
                     onClick={() => setSelectedTask(t)}
                     style={{
                       padding: '12px 14px',
@@ -515,19 +521,19 @@ export function ItDashboardSection({ user, db, save, setView }) {
             <div className="r-grid-3" style={{ gap: 10, textAlign: 'center' }}>
               <div style={{ background: '#f0fdf4', padding: '12px 8px', borderRadius: 10, border: '1px solid #dcfce7' }}>
                 <div style={{ fontSize: 20, fontWeight: 800, color: '#16a34a' }}>
-                  {leaveSummary.balance ?? 12}
+                  <AnimatedNumber value={leaveSummary.balance ?? 12} />
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: '#166534', marginTop: 2 }}>Days Available</div>
               </div>
               <div style={{ background: '#eff6ff', padding: '12px 8px', borderRadius: 10, border: '1px solid #dbeafe' }}>
                 <div style={{ fontSize: 20, fontWeight: 800, color: '#2563eb' }}>
-                  {leaveSummary.used ?? 0}
+                  <AnimatedNumber value={leaveSummary.used ?? 0} />
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: '#1e40af', marginTop: 2 }}>Taken</div>
               </div>
               <div style={{ background: '#f8fafc', padding: '12px 8px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: 20, fontWeight: 800, color: '#475569' }}>
-                  {userLeaves.filter((l) => l.status === 'pending').length}
+                  <AnimatedNumber value={userLeaves.filter((l) => l.status === 'pending').length} />
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', marginTop: 2 }}>Pending HR</div>
               </div>
@@ -547,7 +553,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                   <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#e11d48' }} />
                   <span style={{ fontSize: 13, fontWeight: 700, color: '#9f1239' }}>Critical Priority</span>
                 </div>
-                <span style={{ fontSize: 15, fontWeight: 800, color: '#9f1239' }}>{criticalCount}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#9f1239' }}><AnimatedNumber value={criticalCount} /></span>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#fffbeb', borderRadius: 8 }}>
@@ -555,7 +561,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                   <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#d97706' }} />
                   <span style={{ fontSize: 13, fontWeight: 700, color: '#92400e' }}>High Priority</span>
                 </div>
-                <span style={{ fontSize: 15, fontWeight: 800, color: '#92400e' }}>{highCount}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#92400e' }}><AnimatedNumber value={highCount} /></span>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#f0f9ff', borderRadius: 8 }}>
@@ -563,7 +569,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                   <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#0284c7' }} />
                   <span style={{ fontSize: 13, fontWeight: 700, color: '#075985' }}>Medium Priority</span>
                 </div>
-                <span style={{ fontSize: 15, fontWeight: 800, color: '#075985' }}>{mediumCount}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#075985' }}><AnimatedNumber value={mediumCount} /></span>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#f8fafc', borderRadius: 8 }}>
@@ -571,7 +577,7 @@ export function ItDashboardSection({ user, db, save, setView }) {
                   <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#64748b' }} />
                   <span style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Low Priority</span>
                 </div>
-                <span style={{ fontSize: 15, fontWeight: 800, color: '#334155' }}>{lowCount}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#334155' }}><AnimatedNumber value={lowCount} /></span>
               </div>
             </div>
           </div>
@@ -579,30 +585,45 @@ export function ItDashboardSection({ user, db, save, setView }) {
       </div>
 
       {/* QUICK TASK DETAILS MODAL */}
+      <AnimatePresence>
       {selectedTask && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(15, 23, 42, 0.65)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: 20,
-        }}>
-          <div style={{
-            background: '#fff',
-            borderRadius: 18,
-            maxWidth: 600,
-            width: '100%',
-            maxHeight: '85vh',
-            overflowY: 'auto',
-            padding: '28px',
-            boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-          }}>
+        <m.div
+          key="it-dash-task-backdrop"
+          variants={backdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(15, 23, 42, 0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: 20,
+          }}
+        >
+          <m.div
+            key="it-dash-task-panel"
+            variants={dialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            style={{
+              background: '#fff',
+              borderRadius: 18,
+              maxWidth: 600,
+              width: '100%',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              padding: '28px',
+              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
               <div>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -710,9 +731,10 @@ export function ItDashboardSection({ user, db, save, setView }) {
                 Open in My Tasks →
               </Link>
             </div>
-          </div>
-        </div>
+          </m.div>
+        </m.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

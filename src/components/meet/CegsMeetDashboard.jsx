@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedNumber } from '@/components/motion';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -514,7 +515,8 @@ export function CegsMeetDashboard({ db, save, user }) {
             }}
           >
             <Video size={16} />
-            <span>Instant Google Meet</span>
+            <span>{isSubmitting ? 'Starting...' : 'Instant Google Meet'}</span>
+            {isSubmitting && <span aria-hidden="true" className="m-icon-spin" style={{ width: 13, height: 13, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.35)', borderTopColor: '#fff', display: 'inline-block' }} />}
           </button>
 
           <button
@@ -654,19 +656,19 @@ export function CegsMeetDashboard({ db, save, user }) {
       }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Meetings</div>
-          <div style={{ fontSize: 26, fontWeight: 900, color: '#0F172A', marginTop: 4 }}>{stats.totalMeetings}</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: '#0F172A', marginTop: 4 }}><AnimatedNumber value={stats.totalMeetings} useLocale={false} /></div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Upcoming / Scheduled</div>
-          <div style={{ fontSize: 26, fontWeight: 900, color: '#2563EB', marginTop: 4 }}>{stats.upcomingCount}</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: '#2563EB', marginTop: 4 }}><AnimatedNumber value={stats.upcomingCount} useLocale={false} /></div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Completed</div>
-          <div style={{ fontSize: 26, fontWeight: 900, color: '#059669', marginTop: 4 }}>{stats.completedCount}</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: '#059669', marginTop: 4 }}><AnimatedNumber value={stats.completedCount} useLocale={false} /></div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#6366F1', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Scheduled Mins</div>
-          <div style={{ fontSize: 26, fontWeight: 900, color: '#6366F1', marginTop: 4 }}>{stats.totalMinutes} <span style={{ fontSize: 14, fontWeight: 600 }}>mins</span></div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: '#6366F1', marginTop: 4 }}><AnimatedNumber value={stats.totalMinutes} useLocale={false} /> <span style={{ fontSize: 14, fontWeight: 600 }}>mins</span></div>
         </div>
       </div>
 

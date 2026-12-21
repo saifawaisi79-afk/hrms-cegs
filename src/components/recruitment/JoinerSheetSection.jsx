@@ -1,4 +1,5 @@
 'use client';
+import { MotionToast } from '@/components/motion';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -319,7 +320,7 @@ export function JoinerSheetSection({
         if (data.success && Array.isArray(data.names) && !cancelled) {
           setCustomCompanies(data.names);
         }
-      } catch {}
+      } catch { }
     };
     if (!passedCustomCompanies || passedCustomCompanies.length === 0) {
       loadComp();
@@ -402,14 +403,14 @@ export function JoinerSheetSection({
       try {
         const u = localStorage.getItem('cegs_user');
         if (u) return JSON.parse(u);
-      } catch {}
+      } catch { }
       try {
         const raw = localStorage.getItem('cegs_db');
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed?.currentUser) return parsed.currentUser;
         }
-      } catch {}
+      } catch { }
     }
     return userProp || null;
   }, [userProp]);
@@ -655,9 +656,9 @@ export function JoinerSheetSection({
     const baseList = (monthFilter === 'ALL'
       ? allRows
       : allRows.filter((r) => {
-          const ym = extractRowYearMonth(r);
-          return (ym ? ym.key : 'unassigned') === monthFilter;
-        })
+        const ym = extractRowYearMonth(r);
+        return (ym ? ym.key : 'unassigned') === monthFilter;
+      })
     ).filter(isJoinerActive);
 
     const counts = { ALL: baseList.length };
@@ -775,7 +776,7 @@ export function JoinerSheetSection({
               company: payload.company || payload.process,
               process: payload.process,
             }),
-          }).catch(() => {});
+          }).catch(() => { });
         }
       } else {
         const res = await fetch(`${GLOBAL_API_BASE}/joiners/${editForm.overlayId}`, {
@@ -826,14 +827,14 @@ export function JoinerSheetSection({
           fetch(`${GLOBAL_API_BASE}/joiners/${row.overlayId}`, {
             method: 'DELETE',
             headers: authHeaders(),
-          }).catch(() => {})
+          }).catch(() => { })
         );
       } else if (row.source === 'manual' && row.id) {
         deletePromises.push(
           fetch(`${GLOBAL_API_BASE}/joiners/${row.id}`, {
             method: 'DELETE',
             headers: authHeaders(),
-          }).catch(() => {})
+          }).catch(() => { })
         );
       }
 
@@ -842,13 +843,13 @@ export function JoinerSheetSection({
           fetch(`${GLOBAL_API_BASE}/candidates/${row.candidateId}`, {
             method: 'DELETE',
             headers: authHeaders(),
-          }).catch(() => {})
+          }).catch(() => { })
         );
         deletePromises.push(
           fetch(`${GLOBAL_API_BASE}/joiners/${row.candidateId}`, {
             method: 'DELETE',
             headers: authHeaders(),
-          }).catch(() => {})
+          }).catch(() => { })
         );
       }
 
@@ -1106,7 +1107,7 @@ export function JoinerSheetSection({
       const raw = localStorage.getItem('cegs_oct_candidates');
       let existing = [];
       if (raw) {
-        try { existing = JSON.parse(raw); } catch {}
+        try { existing = JSON.parse(raw); } catch { }
       }
       const cleanPhone = String(row.phone || '').replace(/\D/g, '');
       const cleanName = String(row.name || '').trim().toLowerCase();
@@ -1219,7 +1220,7 @@ export function JoinerSheetSection({
             window.dispatchEvent(new CustomEvent('finance_storage_update', { detail: { key: 'cegs_oct_candidates' } }));
           }
         }
-      } catch {}
+      } catch { }
     }
 
     // 2. Persist to MongoDB
@@ -1701,8 +1702,8 @@ export function JoinerSheetSection({
                               dynamicCompanyOptions.includes(editForm.company)
                                 ? editForm.company
                                 : editForm.company
-                                ? 'OTHER'
-                                : ''
+                                  ? 'OTHER'
+                                  : ''
                             }
                             onChange={(e) => {
                               if (e.target.value === 'OTHER' || e.target.value === 'Other') {
@@ -1723,15 +1724,15 @@ export function JoinerSheetSection({
                             (!dynamicCompanyOptions.includes(editForm.company) &&
                               editForm.company &&
                               editForm.company !== 'Select Company')) && (
-                            <input
-                              className="cell-input"
-                              placeholder="Enter company name..."
-                              value={editForm.company === 'Other' ? '' : editForm.company}
-                              onChange={(e) => setEditForm({ ...editForm, company: e.target.value, _customCompany: true })}
-                              style={{ marginTop: 2, borderColor: '#0284C7', background: '#F0F9FF' }}
-                              autoFocus
-                            />
-                          )}
+                              <input
+                                className="cell-input"
+                                placeholder="Enter company name..."
+                                value={editForm.company === 'Other' ? '' : editForm.company}
+                                onChange={(e) => setEditForm({ ...editForm, company: e.target.value, _customCompany: true })}
+                                style={{ marginTop: 2, borderColor: '#0284C7', background: '#F0F9FF' }}
+                                autoFocus
+                              />
+                            )}
                         </div>
                       </td>
                       <td>{inp('dateOfJoining', 'DD/MM/YYYY')}</td>
@@ -1838,24 +1839,24 @@ export function JoinerSheetSection({
                                     border: isAct
                                       ? '1.5px solid #10B981'
                                       : isInact
-                                      ? '1.5px solid #EF4444'
-                                      : isCustComment
-                                      ? '1.5px solid #3B82F6'
-                                      : '1px solid #CBD5E1',
+                                        ? '1.5px solid #EF4444'
+                                        : isCustComment
+                                          ? '1.5px solid #3B82F6'
+                                          : '1px solid #CBD5E1',
                                     background: isAct
                                       ? '#ECFDF5'
                                       : isInact
-                                      ? '#FEF2F2'
-                                      : isCustComment
-                                      ? '#EFF6FF'
-                                      : '#FFFFFF',
+                                        ? '#FEF2F2'
+                                        : isCustComment
+                                          ? '#EFF6FF'
+                                          : '#FFFFFF',
                                     color: isAct
                                       ? '#065F46'
                                       : isInact
-                                      ? '#991B1B'
-                                      : isCustComment
-                                      ? '#1D4ED8'
-                                      : '#334155',
+                                        ? '#991B1B'
+                                        : isCustComment
+                                          ? '#1D4ED8'
+                                          : '#334155',
                                     outline: 'none',
                                   }}
                                 >
@@ -1978,8 +1979,8 @@ export function JoinerSheetSection({
                       background: hasInactive
                         ? '#FEF2F2'
                         : isReadyToBill
-                        ? 'rgba(236, 253, 245, 0.45)'
-                        : undefined,
+                          ? 'rgba(236, 253, 245, 0.45)'
+                          : undefined,
                       transition: 'background 0.2s ease',
                     }}
                   >
@@ -1992,8 +1993,8 @@ export function JoinerSheetSection({
                         borderLeft: hasInactive
                           ? '4px solid #EF4444'
                           : isReadyToBill
-                          ? '4px solid #10B981'
-                          : undefined,
+                            ? '4px solid #10B981'
+                            : undefined,
                       }}
                     >
                       {idx + 1}
@@ -2075,10 +2076,10 @@ export function JoinerSheetSection({
                             background: isActive
                               ? 'rgba(236, 253, 245, 0.45)'
                               : isInactive
-                              ? 'rgba(254, 242, 242, 0.45)'
-                              : isComment
-                              ? 'rgba(239, 246, 255, 0.55)'
-                              : 'transparent',
+                                ? 'rgba(254, 242, 242, 0.45)'
+                                : isComment
+                                  ? 'rgba(239, 246, 255, 0.55)'
+                                  : 'transparent',
                           }}
                         >
                           {/* Followup Option and Date right beside each other */}
@@ -2104,33 +2105,33 @@ export function JoinerSheetSection({
                                 border: isActive
                                   ? '1.5px solid #10B981'
                                   : isInactive
-                                  ? '1.5px solid #EF4444'
-                                  : isComment
-                                  ? '1.5px solid #3B82F6'
-                                  : '1px solid #CBD5E1',
+                                    ? '1.5px solid #EF4444'
+                                    : isComment
+                                      ? '1.5px solid #3B82F6'
+                                      : '1px solid #CBD5E1',
                                 background: isActive
                                   ? '#ECFDF5'
                                   : isInactive
-                                  ? '#FEF2F2'
-                                  : isComment
-                                  ? '#EFF6FF'
-                                  : '#FFFFFF',
+                                    ? '#FEF2F2'
+                                    : isComment
+                                      ? '#EFF6FF'
+                                      : '#FFFFFF',
                                 color: isActive
                                   ? '#065F46'
                                   : isInactive
-                                  ? '#991B1B'
-                                  : isComment
-                                  ? '#1D4ED8'
-                                  : '#475569',
+                                    ? '#991B1B'
+                                    : isComment
+                                      ? '#1D4ED8'
+                                      : '#475569',
                                 cursor: canEditEntry ? 'pointer' : 'default',
                                 outline: 'none',
                                 boxShadow: isActive
                                   ? '0 1px 3px rgba(16, 185, 129, 0.18)'
                                   : isInactive
-                                  ? '0 1px 3px rgba(239, 68, 68, 0.18)'
-                                  : isComment
-                                  ? '0 1px 3px rgba(59, 130, 246, 0.18)'
-                                  : 'none',
+                                    ? '0 1px 3px rgba(239, 68, 68, 0.18)'
+                                    : isComment
+                                      ? '0 1px 3px rgba(59, 130, 246, 0.18)'
+                                      : 'none',
                                 transition: 'all 0.15s ease',
                               }}
                             >
@@ -2903,45 +2904,14 @@ export function JoinerSheetSection({
       )}
 
       {/* Floating Toast Notification */}
-      {toastMessage && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 84,
-            right: 16,
-            maxWidth: 'calc(100vw - 32px)',
-            zIndex: 99999,
-            padding: '12px 18px',
-            borderRadius: 14,
-            background: toastMessage.type === 'error' ? '#EF4444' : '#10B981',
-            color: '#FFFFFF',
-            fontWeight: 700,
-            fontSize: 13,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          {toastMessage.type === 'error' ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
-          <span>{toastMessage.text}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#FFFFFF',
-              cursor: 'pointer',
-              padding: 0,
-              marginLeft: 6,
-              display: 'flex',
-            }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <MotionToast
+        show={Boolean(toastMessage)}
+        message={toastMessage?.text || ''}
+        type={toastMessage?.type === 'error' ? 'error' : 'success'}
+        onDismiss={() => setToastMessage(null)}
+        duration={4500}
+        style={{ bottom: 84, right: 16 }}
+      />
     </div>
   );
 }

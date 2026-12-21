@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedNumber, PresenceBanner } from '@/components/motion';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { IC } from '@/components/hrms/HrmsLegacy';
@@ -287,14 +288,15 @@ export function HrItTaskManagementSection({ user }) {
             className="btn btn-outline"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 10, padding: '8px 16px', fontWeight: 600 }}
           >
-            🔄 Refresh
+            <span aria-hidden="true" className={loading ? 'm-icon-spin' : ''} style={{ display: 'inline-block' }}>🔄</span> Refresh
           </button>
         </div>
       </div>
 
       {/* FEEDBACK BANNERS */}
+      <PresenceBanner show={Boolean(error)}>
       {error && (
-        <div style={{
+        <div role="alert" aria-live="polite" style={{
           background: '#fef2f2',
           border: '1px solid #fecdd3',
           color: '#991b1b',
@@ -309,9 +311,11 @@ export function HrItTaskManagementSection({ user }) {
           <button onClick={() => setError('')} style={{ background: 'none', border: 'none', color: '#991b1b', cursor: 'pointer' }}>✕</button>
         </div>
       )}
+      </PresenceBanner>
 
+      <PresenceBanner show={Boolean(successMsg)}>
       {successMsg && (
-        <div style={{
+        <div role="status" aria-live="polite" style={{
           background: '#f0fdf4',
           border: '1px solid #bbf7d0',
           color: '#166534',
@@ -326,6 +330,7 @@ export function HrItTaskManagementSection({ user }) {
           <button onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: '#166534', cursor: 'pointer' }}>✕</button>
         </div>
       )}
+      </PresenceBanner>
 
       {/* VIEW TABS: Tasks vs Team Monitoring */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20, borderBottom: '1px solid #e2e8f0', paddingBottom: 10 }}>
@@ -373,23 +378,23 @@ export function HrItTaskManagementSection({ user }) {
           }}>
             <div style={{ background: '#fff', padding: '14px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Total Tasks</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>{stats.total ?? tasks.length}</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginTop: 4 }}><AnimatedNumber value={stats.total ?? tasks.length} useLocale={false} /></div>
             </div>
             <div style={{ background: '#fff', padding: '14px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>In Progress</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>{stats.in_progress ?? 0}</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#2563eb', marginTop: 4 }}><AnimatedNumber value={stats.in_progress ?? 0} useLocale={false} /></div>
             </div>
             <div style={{ background: '#fff', padding: '14px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>In Review</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#7c3aed', marginTop: 4 }}>{stats.review ?? 0}</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#7c3aed', marginTop: 4 }}><AnimatedNumber value={stats.review ?? 0} useLocale={false} /></div>
             </div>
             <div style={{ background: '#fff', padding: '14px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Completed</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#16a34a', marginTop: 4 }}>{stats.completed ?? 0}</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#16a34a', marginTop: 4 }}><AnimatedNumber value={stats.completed ?? 0} useLocale={false} /></div>
             </div>
             <div style={{ background: '#fff', padding: '14px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: stats.overdue > 0 ? '#e11d48' : '#64748b', textTransform: 'uppercase' }}>Overdue</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: stats.overdue > 0 ? '#e11d48' : '#0f172a', marginTop: 4 }}>{stats.overdue ?? 0}</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: stats.overdue > 0 ? '#e11d48' : '#0f172a', marginTop: 4 }}><AnimatedNumber value={stats.overdue ?? 0} useLocale={false} /></div>
             </div>
           </div>
 

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, m } from 'framer-motion';
+import { toastVariants } from '@/lib/motion';
 
 // Synthesize a pleasant WhatsApp-like incoming message chime using Web Audio API
 function playMessageChime() {
@@ -33,7 +35,7 @@ function playMessageChime() {
     gain2.connect(ctx.destination);
     osc2.start(now + 0.08);
     osc2.stop(now + 0.38);
-  } catch {}
+  } catch { }
 }
 
 /**
@@ -156,8 +158,6 @@ export function MessengerNotificationToast({
     }
   };
 
-  if (notifications.length === 0) return null;
-
   return (
     <div
       style={{
@@ -173,152 +173,163 @@ export function MessengerNotificationToast({
         pointerEvents: 'none',
       }}
     >
-      {notifications.map((n) => (
-        <div
-          key={n.id}
-          style={{
-            pointerEvents: 'auto',
-            background: 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(20px)',
-            borderRadius: 16,
-            padding: '14px 16px',
-            border: '1px solid rgba(16, 185, 129, 0.35)',
-            boxShadow: '0 12px 36px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(16, 185, 129, 0.12)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            animation: 'slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-            cursor: 'pointer',
-            transition: 'transform 0.2s ease',
-          }}
-          onClick={() => handleOpen(n)}
-        >
-          {/* TOP ROW: SENDER INFO + DISMISS */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ position: 'relative' }}>
-                <img
-                  src={n.senderAvatar}
-                  alt=""
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: '50%',
-                    border: '2px solid #10B981',
-                    objectFit: 'cover',
-                  }}
-                />
-                <span
-                  style={{
-                    position: 'absolute',
-                    bottom: 0,
-                    right: 0,
-                    width: 10,
-                    height: 10,
-                    borderRadius: '50%',
-                    background: '#10B981',
-                    border: '2px solid #FFFFFF',
-                  }}
-                />
+      <AnimatePresence initial={false}>
+        {notifications.map((n) => (
+          <m.div
+            key={n.id}
+            layout
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            drag="x"
+            dragConstraints={{ left: 0, right: 200 }}
+            dragElastic={0.25}
+            onDragEnd={(_, info) => {
+              if (info.offset.x > 70 || info.velocity.x > 300) handleDismiss(n.id);
+            }}
+            style={{
+              pointerEvents: 'auto',
+              background: 'rgba(255, 255, 255, 0.95)',
+              backdropFilter: 'blur(20px)',
+              borderRadius: 16,
+              padding: '14px 16px',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              boxShadow: '0 12px 36px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(16, 185, 129, 0.12)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              cursor: 'pointer',
+            }}
+            onClick={() => handleOpen(n)}
+          >
+            {/* TOP ROW: SENDER INFO + DISMISS */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ position: 'relative' }}>
+                  <img
+                    src={n.senderAvatar}
+                    alt=""
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: '50%',
+                      border: '2px solid #10B981',
+                      objectFit: 'cover',
+                    }}
+                  />
+                  <span
+                    style={{
+                      position: 'absolute',
+                      bottom: 0,
+                      right: 0,
+                      width: 10,
+                      height: 10,
+                      borderRadius: '50%',
+                      background: '#10B981',
+                      border: '2px solid #FFFFFF',
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>{n.senderName}</span>
+                    {n.group && (
+                      <span
+                        style={{
+                          background: '#ECFDF5',
+                          color: '#059669',
+                          padding: '1px 6px',
+                          borderRadius: 6,
+                          fontSize: 10,
+                          fontWeight: 800,
+                          border: '1px solid #A7F3D0',
+                        }}
+                      >
+                        in {n.group.name}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#64748B' }}>
+                    {n.time} · Live Team Messenger
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>{n.senderName}</span>
-                  {n.group && (
-                    <span
-                      style={{
-                        background: '#ECFDF5',
-                        color: '#059669',
-                        padding: '1px 6px',
-                        borderRadius: 6,
-                        fontSize: 10,
-                        fontWeight: 800,
-                        border: '1px solid #A7F3D0',
-                      }}
-                    >
-                      in {n.group.name}
-                    </span>
-                  )}
-                </div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>
-                  {n.time} · Live Team Messenger
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDismiss(n.id);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#94A3B8',
+                  cursor: 'pointer',
+                  fontSize: 16,
+                  padding: '2px 6px',
+                  borderRadius: 6,
+                  lineHeight: 1,
+                }}
+                title="Dismiss"
+              >
+                ✕
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDismiss(n.id);
-              }}
+            {/* MESSAGE CONTENT SNIPPET */}
+            <div
               style={{
-                background: 'none',
-                border: 'none',
-                color: '#94A3B8',
-                cursor: 'pointer',
-                fontSize: 16,
-                padding: '2px 6px',
-                borderRadius: 6,
-                lineHeight: 1,
+                fontSize: 12.5,
+                color: '#334155',
+                background: '#F8FAFC',
+                padding: '8px 12px',
+                borderRadius: 10,
+                lineHeight: 1.4,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                border: '1px solid #E2E8F0',
               }}
-              title="Dismiss"
             >
-              ✕
-            </button>
-          </div>
+              {n.hasImage && <span style={{ fontSize: 14 }}>📷</span>}
+              <span
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  fontWeight: 600,
+                }}
+              >
+                {n.text}
+              </span>
+            </div>
 
-          {/* MESSAGE CONTENT SNIPPET */}
-          <div
-            style={{
-              fontSize: 12.5,
-              color: '#334155',
-              background: '#F8FAFC',
-              padding: '8px 12px',
-              borderRadius: 10,
-              lineHeight: 1.4,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              border: '1px solid #E2E8F0',
-            }}
-          >
-            {n.hasImage && <span style={{ fontSize: 14 }}>📷</span>}
-            <span
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                fontWeight: 600,
-              }}
-            >
-              {n.text}
-            </span>
-          </div>
-
-          {/* ACTION BUTTON */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-xs"
-              style={{
-                background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: 11,
-                padding: '5px 12px',
-                borderRadius: 99,
-                border: 'none',
-                cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(16, 185, 129, 0.3)',
-              }}
-            >
-              Open & Reply →
-            </button>
-          </div>
-        </div>
-      ))}
+            {/* ACTION BUTTON */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-xs"
+                style={{
+                  background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: 11,
+                  padding: '5px 12px',
+                  borderRadius: 99,
+                  border: 'none',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(16, 185, 129, 0.3)',
+                }}
+              >
+                Open & Reply →
+              </button>
+            </div>
+          </m.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

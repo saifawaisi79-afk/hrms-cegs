@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedNumber } from '@/components/motion';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -122,7 +123,7 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
         if (data.success && Array.isArray(data.names) && !cancelled) {
           setCustomCompanies(data.names);
         }
-      } catch {}
+      } catch { }
     };
     loadComp();
     const handleUpdate = (e) => {
@@ -443,7 +444,7 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
             method: 'PUT',
             headers: authHeaders(),
             body: JSON.stringify({ company: hrPayload.company }),
-          }).catch(() => {});
+          }).catch(() => { });
           setSheetCandidates((prev) =>
             prev.map((c) =>
               String(c.id || c._id) === String(editForm.candidateId)
@@ -639,7 +640,7 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
             SELECTED
           </div>
           <div style={{ fontSize: 28, fontWeight: 900, color: '#111827', marginTop: 4 }}>
-            {selectedRows.length}
+            <AnimatedNumber value={selectedRows.length} useLocale={false} />
           </div>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#059669', marginTop: 2 }}>
             Walk-ins &amp; selections · {formatSheetDateDisplay(sheetDate)}
@@ -654,7 +655,7 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
             REJECTED
           </div>
           <div style={{ fontSize: 28, fontWeight: 900, color: '#111827', marginTop: 4 }}>
-            {rejectedRows.length}
+            <AnimatedNumber value={rejectedRows.length} useLocale={false} />
           </div>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#DC2626', marginTop: 2 }}>
             Rejected for {formatSheetDateDisplay(sheetDate)}
@@ -763,8 +764,8 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
                 dynamicCompanyOptions.includes(form.company)
                   ? form.company
                   : form.company
-                  ? 'OTHER'
-                  : 'Select Company'
+                    ? 'OTHER'
+                    : 'Select Company'
               }
               onChange={(e) => {
                 if (e.target.value === 'OTHER' || e.target.value === 'Other') {
@@ -784,14 +785,14 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
               (!dynamicCompanyOptions.includes(form.company) &&
                 form.company &&
                 form.company !== 'Select Company')) && (
-              <input
-                style={{ ...inputStyle, marginTop: 6, borderColor: '#0284C7', background: '#F0F9FF' }}
-                placeholder="Enter company name..."
-                value={form.company === 'Other' ? '' : form.company}
-                onChange={(e) => setForm({ ...form, company: e.target.value, _customCompany: true })}
-                autoFocus
-              />
-            )}
+                <input
+                  style={{ ...inputStyle, marginTop: 6, borderColor: '#0284C7', background: '#F0F9FF' }}
+                  placeholder="Enter company name..."
+                  value={form.company === 'Other' ? '' : form.company}
+                  onChange={(e) => setForm({ ...form, company: e.target.value, _customCompany: true })}
+                  autoFocus
+                />
+              )}
           </div>
           <div>
             <label style={labelStyle}>Recruiter</label>
@@ -941,8 +942,8 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
                               dynamicCompanyOptions.includes(editForm.company)
                                 ? editForm.company
                                 : editForm.company
-                                ? 'OTHER'
-                                : 'Select Company'
+                                  ? 'OTHER'
+                                  : 'Select Company'
                             }
                             onChange={(e) => {
                               if (e.target.value === 'OTHER' || e.target.value === 'Other') {
@@ -962,15 +963,15 @@ export function WalkinsSelectionsSection({ db, user, canEdit = true }) {
                             (!dynamicCompanyOptions.includes(editForm.company) &&
                               editForm.company &&
                               editForm.company !== 'Select Company')) && (
-                            <input
-                              className="cell-input"
-                              placeholder="Enter company name..."
-                              value={editForm.company === 'Other' ? '' : editForm.company}
-                              onChange={(e) => setEditForm({ ...editForm, company: e.target.value, _customCompany: true })}
-                              style={{ marginTop: 2, borderColor: '#0284C7', background: '#F0F9FF' }}
-                              autoFocus
-                            />
-                          )}
+                              <input
+                                className="cell-input"
+                                placeholder="Enter company name..."
+                                value={editForm.company === 'Other' ? '' : editForm.company}
+                                onChange={(e) => setEditForm({ ...editForm, company: e.target.value, _customCompany: true })}
+                                style={{ marginTop: 2, borderColor: '#0284C7', background: '#F0F9FF' }}
+                                autoFocus
+                              />
+                            )}
                         </div>
                       </td>
                       <td>

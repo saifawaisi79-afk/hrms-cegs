@@ -2,6 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { AnimatePresence, m } from 'framer-motion';
+import { QueuePresenceItem, QueuePresenceList } from '@/components/motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 import {
   AlertTriangle,
   Calendar,
@@ -109,7 +112,7 @@ export function SuperAdminRequiredActionsModal({ user }) {
     };
   }, [open]);
 
-  if (!isSuperAdmin || !open) return null;
+  if (!isSuperAdmin) return null;
 
   const counts = data?.counts || { leaves: 0, attendance: 0, joiners: 0, other: 0, total: 0 };
   const leaves = data?.pendingLeaves || [];
@@ -204,40 +207,53 @@ export function SuperAdminRequiredActionsModal({ user }) {
   const showOther = activeTab === 'all' || activeTab === 'other';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Super Admin Today's Required Actions"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setOpen(false);
-      }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99998,
-        background: 'rgba(15, 23, 42, 0.68)',
-        backdropFilter: 'blur(5px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-      }}
-    >
-      <div
-        style={{
-          background: '#FFFFFF',
-          borderRadius: 22,
-          width: '100%',
-          maxWidth: 960,
-          height: 'min(88dvh, 840px)',
-          maxHeight: 'calc(100dvh - 32px)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          boxShadow: '0 28px 60px rgba(15, 23, 42, 0.35)',
-          border: '1px solid #E2E8F0',
-        }}
-      >
+    <AnimatePresence>
+      {open && (
+        <m.div
+          key="sa-actions-backdrop"
+          variants={backdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Super Admin Today's Required Actions"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99998,
+            background: 'rgba(15, 23, 42, 0.68)',
+            backdropFilter: 'blur(5px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <m.div
+            key="sa-actions-panel"
+            variants={dialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#FFFFFF',
+              borderRadius: 22,
+              width: '100%',
+              maxWidth: 960,
+              height: 'min(88dvh, 840px)',
+              maxHeight: 'calc(100dvh - 32px)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 28px 60px rgba(15, 23, 42, 0.35)',
+              border: '1px solid #E2E8F0',
+            }}
+          >
         {/* Modal Header */}
         <div
           style={{
@@ -447,12 +463,13 @@ export function SuperAdminRequiredActionsModal({ user }) {
                   <ExternalLink size={12} />
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <QueuePresenceList style={{ display: 'flex', flexDirection: 'column' }}>
                 {leaves.map((lv) => {
                   const busy = busyKey === `leave-${lv.id}`;
                   return (
-                    <div
-                      key={lv.id}
+                    <QueuePresenceItem
+                      key={`lv-${lv.id}`}
+                      itemKey={`lv-${lv.id}`}
                       style={{
                         padding: '10px 14px',
                         borderBottom: '1px solid #F1F5F9',
@@ -495,10 +512,10 @@ export function SuperAdminRequiredActionsModal({ user }) {
                           <X size={12} /> Reject
                         </button>
                       </div>
-                    </div>
+                    </QueuePresenceItem>
                   );
                 })}
-              </div>
+              </QueuePresenceList>
             </section>
           )}
 
@@ -790,7 +807,9 @@ export function SuperAdminRequiredActionsModal({ user }) {
             Close
           </button>
         </div>
-      </div>
-    </div>
+      </m.div>
+    </m.div>
+      )}
+    </AnimatePresence>
   );
 }

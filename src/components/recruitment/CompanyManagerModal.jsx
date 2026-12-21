@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, m } from 'framer-motion';
+import { backdropVariants, dialogVariants } from '@/lib/motion';
 import { X, Plus, Trash2, Building2, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export function CompanyManagerModal({ isOpen, onClose, onCompaniesUpdated }) {
@@ -35,8 +37,6 @@ export function CompanyManagerModal({ isOpen, onClose, onCompaniesUpdated }) {
       setNewCompanyName('');
     }
   }, [isOpen]);
-
-  if (!isOpen) return null;
 
   const handleAddCompany = async (e) => {
     e?.preventDefault();
@@ -110,38 +110,52 @@ export function CompanyManagerModal({ isOpen, onClose, onCompaniesUpdated }) {
   };
 
   return (
-    <div
-      className="modal-backdrop-safe"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(15, 23, 42, 0.65)',
-        backdropFilter: 'blur(6px)',
-        padding: 16,
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className="modal-scroll-card"
-        style={{
-          width: '100%',
-          maxWidth: 580,
-          background: '#FFFFFF',
-          borderRadius: 20,
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          maxHeight: '90vh',
-          animation: 'modalSlideUp 0.2s ease-out',
-        }}
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <m.div
+          key="company-mgr-backdrop"
+          variants={backdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          className="modal-backdrop-safe"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(6px)',
+            padding: 16,
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+          role="dialog"
+          aria-modal="true"
+        >
+          <m.div
+            key="company-mgr-panel"
+            variants={dialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="modal-scroll-card"
+            style={{
+              width: '100%',
+              maxWidth: 580,
+              background: '#FFFFFF',
+              borderRadius: 20,
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              maxHeight: '90vh',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
         {/* Header */}
         <div
           style={{
@@ -375,7 +389,9 @@ export function CompanyManagerModal({ isOpen, onClose, onCompaniesUpdated }) {
             Done
           </button>
         </div>
-      </div>
-    </div>
+      </m.div>
+    </m.div>
+      )}
+    </AnimatePresence>
   );
 }
