@@ -13,7 +13,7 @@ export async function GET(request) {
   }
 
   await connectDB();
-  const hires = await OnboardingHire.find({}).populate('user_id', 'name employee_id avatar_url').lean();
+  const hires = await OnboardingHire.find({}).populate('user_id', 'name employee_id').lean();
   const result = await Promise.all(hires.map(async (h) => {
     const tasks = await OnboardingTask.find({ hire_id: h._id }).lean();
     return {
@@ -22,7 +22,7 @@ export async function GET(request) {
       user_id: h.user_id?._id?.toString() || null,
       employee_name: h.user_id?.name || null,
       employee_id: h.user_id?.employee_id || null,
-      avatar_url: h.user_id?.avatar_url || null,
+      avatar_url: null,
       tasks: tasks.map(t => ({ ...t, id: t._id?.toString(), _id: t._id?.toString(), hire_id: t.hire_id?.toString() })),
     };
   }));

@@ -49,7 +49,7 @@ export async function GET(request) {
       pendingItTasks,
     ] = await Promise.all([
       User.find({ status: { $in: ['active', 'on_leave'] } })
-        .select('name email employee_id role designation status avatar_url login_time joining_date')
+        .select('name email employee_id role designation status login_time joining_date')
         .sort({ name: 1 })
         .lean(),
       Leave.find({
@@ -58,7 +58,7 @@ export async function GET(request) {
           { status: 'approved', start_date: { $lte: todayIso }, end_date: { $gte: todayIso } },
         ],
       })
-        .populate('user_id', 'name employee_id designation avatar_url role')
+        .populate('user_id', 'name employee_id designation role')
         .sort({ applied_date: -1 })
         .lean(),
       Attendance.find({ date: todayIso }).lean(),

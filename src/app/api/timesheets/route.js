@@ -3,6 +3,12 @@ import connectDB from '@/lib/db';
 import Timesheet from '@/lib/models/Timesheet';
 import { getAuthUser, isSelfServiceRole } from '@/lib/auth';
 
+function safeListAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.startsWith('data:') && url.length > 500) return null;
+  return url;
+}
+
 function flattenTS(t) {
   const obj = t.toObject ? t.toObject() : t;
   return {
@@ -11,7 +17,7 @@ function flattenTS(t) {
     user_id: obj.user_id?._id?.toString() || obj.user_id?.toString() || null,
     employee_name: obj.user_id?.name || null,
     employee_id: obj.user_id?.employee_id || null,
-    avatar_url: obj.user_id?.avatar_url || null,
+    avatar_url: safeListAvatarUrl(obj.user_id?.avatar_url),
     department_name: obj.user_id?.department_id?.name || null,
     approved_by: obj.approved_by?.toString() || null,
   };
@@ -27,7 +33,7 @@ export async function GET(request) {
   const filter = own ? { user_id: authUser.id } : {};
   const pop = own
     ? []
-    : [{ path: 'user_id', select: 'name employee_id avatar_url department_id', populate: { path: 'department_id', select: 'name' } }];
+    : [{ path: 'user_id', select: 'name employee_id department_id', populate: { path: 'department_id', select: 'name' } }];
   let q = Timesheet.find(filter).sort({ date: -1 });
   for (const p of pop) q = q.populate(p);
   const timesheets = await q.lean();

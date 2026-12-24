@@ -4,6 +4,13 @@ import Attendance from '@/lib/models/Attendance';
 import { getAuthUser, isSelfServiceRole } from '@/lib/auth';
 import { OFFICE_TZ, calcWorkHours, normalizePunchTime, utcWallClockToIst } from '@/lib/ist-time';
 
+function safeListAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  // Omit large base64 data URIs from multi-row payloads; clients resolve avatars via db.users
+  if (url.startsWith('data:') && url.length > 500) return null;
+  return url;
+}
+
 function flattenAttendance(a) {
   const obj = a.toObject ? a.toObject() : a;
   const uid = obj.user_id?._id?.toString() || obj.user_id?.toString() || null;
@@ -23,7 +30,7 @@ function flattenAttendance(a) {
     time_zone: obj.time_zone || null,
     employee_name: obj.user_id?.name || null,
     employee_id: obj.user_id?.employee_id || null,
-    avatar_url: obj.user_id?.avatar_url || null,
+    avatar_url: safeListAvatarUrl(obj.user_id?.avatar_url),
     department_name: obj.user_id?.department_id?.name || null,
     location_verified: obj.location_verified ? 1 : 0,
     visit_status: obj.visit_status || 'in_office',
@@ -103,7 +110,7 @@ export async function GET(request) {
     records = await Attendance.find({ user_id: authUser.id }).sort({ date: -1 }).lean();
   } else {
     records = await Attendance.find({})
-      .populate({ path: 'user_id', select: 'name employee_id avatar_url department_id', populate: { path: 'department_id', select: 'name' } })
+      .populate({ path: 'user_id', select: 'name employee_id department_id', populate: { path: 'department_id', select: 'name' } })
       .sort({ date: -1 }).lean();
   }
 

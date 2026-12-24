@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import User from '@/lib/models/User';
@@ -32,18 +33,37 @@ export async function GET(request) {
 
     await connectDB();
 
-    const [users, candidates, joinerEntries, invoices] = await Promise.all([
+    const [users, joinerEntries, invoices] = await Promise.all([
       User.find({}, 'name role employee_id status').lean(),
-      Candidate.find(
-        {},
-        'name number date employee company process response followUp1 followUp2 followUp3 category callStatus createdAt'
-      ).lean(),
       JoinerEntry.find({}).lean(),
       ClientInvoice.find(
         { stage: { $in: ['raised', 'cleared'] } },
         'stage invoiceNo joinerId joinerIds candidateName items.empId items.employeeName'
       ).lean(),
     ]);
+
+    const joinerCandIds = Array.from(
+      new Set(
+        joinerEntries
+          .map((j) => String(j.candidateId || '').trim())
+          .filter((cid) => cid && mongoose.Types.ObjectId.isValid(cid))
+      )
+    ).map((cid) => new mongoose.Types.ObjectId(cid));
+
+    // Fetch only joined/inactive/linked candidate rows rather than all 26k+ calling sheets
+    const candidates = await Candidate.find(
+      {
+        $or: [
+          ...(joinerCandIds.length > 0 ? [{ _id: { $in: joinerCandIds } }] : []),
+          { category: /^joined$/i },
+          { response: /join|inactive|drop|left|resign|abscond/i },
+          { followUp1: /join|inactive|drop|left|resign|abscond/i },
+          { followUp2: /join|inactive|drop|left|resign|abscond/i },
+          { followUp3: /join|inactive|drop|left|resign|abscond/i },
+        ],
+      },
+      'name number date employee company process response followUp1 followUp2 followUp3 category callStatus createdAt'
+    ).lean();
 
     const payload = buildLiveWeeklyTracker({
       users: users.map((u) => ({ ...u, id: u._id.toString() })),

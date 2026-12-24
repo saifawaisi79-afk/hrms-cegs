@@ -14,5 +14,6 @@ const NotificationSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 NotificationSchema.index({ dedupeKey: 1 }, { unique: true, sparse: true });
+NotificationSchema.index({ created_at: -1 });
 
 export default mongoose.models.Notification || mongoose.model('Notification', NotificationSchema);

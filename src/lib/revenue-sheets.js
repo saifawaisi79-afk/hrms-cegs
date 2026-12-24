@@ -116,6 +116,7 @@ export function buildRevenueSheetData({
   users = [],
   candidates = [],
   joinerEntries = [],
+  extraAvailableMonths = [],
   now = new Date(),
 }) {
   const todayIso = istIsoDate(now);
@@ -150,6 +151,9 @@ export function buildRevenueSheetData({
   // 2. Collect available months >= 2026-11 AND collect normalized candidate + joiner events
   const monthSet = new Set([MIN_REVENUE_MONTH]);
   if (curMonth >= MIN_REVENUE_MONTH) monthSet.add(curMonth);
+  (extraAvailableMonths || []).forEach((ym) => {
+    if (ym && parseMonthKey(ym) && ym >= MIN_REVENUE_MONTH) monthSet.add(ym);
+  });
 
   const novOnwardEventsForRoster = [];
   const dayRecruiterActivity = new Map(); // date -> Map<canonicalRecruiter, { walkins, selections }>

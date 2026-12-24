@@ -3,6 +3,8 @@ import connectDB from '@/lib/db';
 import Notification from '@/lib/models/Notification';
 import { getAuthUser, requireRole } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+
 // GET /api/notifications
 export async function GET(request) {
   const authUser = getAuthUser(request);
@@ -12,7 +14,7 @@ export async function GET(request) {
   const filter = authUser.role === 'employee'
     ? { $or: [{ recipient_id: authUser.id }, { recipient_id: null }] }
     : {};
-  const notifs = await Notification.find(filter).sort({ created_at: -1 }).lean();
+  const notifs = await Notification.find(filter).sort({ created_at: -1 }).limit(250).lean();
   return NextResponse.json(notifs.map(n => ({ ...n, id: n._id?.toString(), _id: n._id?.toString() })));
 }
 

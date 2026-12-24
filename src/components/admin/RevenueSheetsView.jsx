@@ -33,10 +33,26 @@ function formatInr(amount) {
   }).format(n);
 }
 
+function getDefaultRevenueMonth() {
+  const now = new Date();
+  const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return curYm >= '2026-11' ? curYm : '2026-11';
+}
+
+function formatMonthFallbackLabel(ym) {
+  const parts = String(ym || '').split('-');
+  if (parts.length !== 2) return ym || 'November 2026';
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (!y || !m) return ym;
+  const d = new Date(y, m - 1, 1);
+  return isNaN(d.getTime()) ? ym : d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
 function RevenueSheetsInner({ user }) {
   const isSuperAdmin = String(user?.role || '').toLowerCase() === 'super_admin';
 
-  const [monthKey, setMonthKey] = useState('2026-11');
+  const [monthKey, setMonthKey] = useState(() => getDefaultRevenueMonth());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -67,9 +83,15 @@ function RevenueSheetsInner({ user }) {
           `/api/admin/revenue-sheets?month=${encodeURIComponent(targetMonth || '')}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        const json = await res.json();
+        const rawText = await res.text();
+        let json = {};
+        try {
+          json = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          json = {};
+        }
         if (!res.ok) {
-          setError(json.error || 'Failed to load revenue sheets.');
+          setError(json.error || `Failed to load revenue sheets (HTTP ${res.status}).`);
         } else {
           setData(json);
           if (json.monthKey && json.monthKey !== monthKey) {
@@ -87,10 +109,7 @@ function RevenueSheetsInner({ user }) {
   );
 
   useEffect(() => {
-    // Initialize to current month if >= 2026-11, else 2026-11
-    const now = new Date();
-    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const initial = curYm >= '2026-11' ? curYm : '2026-11';
+    const initial = getDefaultRevenueMonth();
     setMonthKey(initial);
     loadData(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -470,7 +489,7 @@ function RevenueSheetsInner({ user }) {
               }}
               aria-label="Select month"
             >
-              {(data?.availableMonths?.length ? data.availableMonths : [{ key: '2026-11', label: 'November 2026' }]).map(
+              {(data?.availableMonths?.length ? data.availableMonths : [{ key: monthKey, label: formatMonthFallbackLabel(monthKey) }]).map(
                 (m) => (
                   <option key={m.key} value={m.key}>
                     {m.label}
@@ -576,7 +595,7 @@ function RevenueSheetsInner({ user }) {
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 800, color: '#047857', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Monthly Revenue ({data?.monthLabel || 'Nov 2026'})
+            Monthly Revenue ({data?.monthLabel || formatMonthFallbackLabel(monthKey)})
           </div>
           <div style={{ fontSize: 26, fontWeight: 900, color: '#064E3B', marginTop: 4 }}>
             {loading ? '—' : <AnimatedNumber value={Math.round(Number(data?.totals?.revenue) || 0)} prefix="₹" />}

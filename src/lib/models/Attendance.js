@@ -35,5 +35,6 @@ const AttendanceSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 AttendanceSchema.index({ user_id: 1, date: 1 }, { unique: true });
+AttendanceSchema.index({ date: -1 });
 
 export default mongoose.models.Attendance || mongoose.model('Attendance', AttendanceSchema);

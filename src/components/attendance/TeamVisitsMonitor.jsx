@@ -227,7 +227,8 @@ export function parseVisitSessions(rec) {
 /**
  * Hook to extract and organize office visits for today and the entire month for all employees.
  */
-export function useTeamOfficeVisits(db, targetDate = null) {
+export function useTeamOfficeVisits(db, targetDate = null, options = {}) {
+  const { skipInitialFetch = false } = options || {};
   const [syncedRecords, setSyncedRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const todayIso = useMemo(() => targetDate || toIsoDate(new Date()), [targetDate]);
@@ -254,7 +255,9 @@ export function useTeamOfficeVisits(db, targetDate = null) {
   }, []);
 
   useEffect(() => {
-    refreshVisits();
+    if (!skipInitialFetch) {
+      refreshVisits();
+    }
     const handleAttendanceChange = () => {
       refreshVisits();
     };
@@ -262,7 +265,7 @@ export function useTeamOfficeVisits(db, targetDate = null) {
       window.addEventListener('hrms:attendance-update', handleAttendanceChange);
       return () => window.removeEventListener('hrms:attendance-update', handleAttendanceChange);
     }
-  }, [refreshVisits]);
+  }, [refreshVisits, skipInitialFetch]);
 
   // Parse all historical visit records
   const allVisitsHistory = useMemo(() => {
@@ -1668,7 +1671,7 @@ export function TeamVisitsFinanceCard({ db, currentUser, onRefresh }) {
  */
 export function TeamVisitsHeaderCapsule({ db, currentUser }) {
   const isAuthorized = currentUser?.role === 'admin' || currentUser?.role === 'finance' || currentUser?.role === 'super_admin';
-  const { visitsList, allVisitsHistory, availableMonths, activeCount, returnedCount, refreshVisits, loading, todayIso } = useTeamOfficeVisits(db);
+  const { visitsList, allVisitsHistory, availableMonths, activeCount, returnedCount, refreshVisits, loading, todayIso } = useTeamOfficeVisits(db, null, { skipInitialFetch: Array.isArray(db?.attendance) });
   const [modalOpen, setModalOpen] = useState(false);
 
   if (!isAuthorized) return null;
@@ -1678,7 +1681,10 @@ export function TeamVisitsHeaderCapsule({ db, currentUser }) {
       <button
         type="button"
         className="hdr-team-visits-capsule"
-        onClick={() => setModalOpen(true)}
+        onClick={() => {
+          setModalOpen(true);
+          refreshVisits();
+        }}
         style={{
           display: 'inline-flex',
           alignItems: 'center',

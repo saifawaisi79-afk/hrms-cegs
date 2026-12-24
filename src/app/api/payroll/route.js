@@ -21,7 +21,7 @@ export async function GET(request) {
   const canViewAll = authUser.role === 'super_admin';
   const filter = canViewAll ? {} : { user_id: authUser.id };
   const slips = await Payroll.find(filter)
-    .populate({ path: 'user_id', select: 'name employee_id avatar_url designation department_id', populate: { path: 'department_id', select: 'name' } })
+    .populate({ path: 'user_id', select: 'name employee_id designation department_id', populate: { path: 'department_id', select: 'name' } })
     .sort({ year: -1, month: -1 })
     .lean();
   const validSlips = slips.filter((s) => s.user_id != null);
@@ -124,7 +124,7 @@ export async function PATCH(request) {
     )
       .populate({
         path: 'user_id',
-        select: 'name employee_id avatar_url designation department_id',
+        select: 'name employee_id designation department_id',
         populate: { path: 'department_id', select: 'name' },
       })
       .lean();

@@ -10,6 +10,12 @@ import {
   countLeaveDays,
 } from '@/lib/leave-policy';
 
+function safeListAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.startsWith('data:') && url.length > 500) return null;
+  return url;
+}
+
 function flattenLeave(l) {
   const obj = l.toObject ? l.toObject() : l;
   return {
@@ -28,7 +34,7 @@ function flattenLeave(l) {
     totalDays: obj.total_days || 0,
     employee_name: obj.user_id?.name || null,
     employee_id: obj.user_id?.employee_id || null,
-    avatar_url: obj.user_id?.avatar_url || null,
+    avatar_url: safeListAvatarUrl(obj.user_id?.avatar_url),
     designation: obj.user_id?.designation || null,
     employee_title: obj.user_id?.designation || (obj.user_id?.role === 'admin' ? 'HR Manager' : obj.user_id?.role === 'finance' ? 'Finance' : 'Recruiter'),
     department_name: obj.user_id?.department_id?.name || null,
@@ -62,24 +68,24 @@ export async function GET(request) {
   const isSuperAdmin = authUser.role === 'super_admin';
   if (!isSuperAdmin) {
     leaves = await Leave.find({ user_id: authUser.id })
-      .populate('user_id', 'name employee_id avatar_url designation role')
+      .populate('user_id', 'name employee_id designation role')
       .sort({ applied_date: -1 })
       .lean();
     absentAttendance = await Attendance.find({ user_id: authUser.id, status: 'absent' })
-      .populate('user_id', 'name employee_id avatar_url designation role')
+      .populate('user_id', 'name employee_id designation role')
       .sort({ date: -1 })
       .lean();
   } else {
     leaves = await Leave.find({})
       .populate({
         path: 'user_id',
-        select: 'name employee_id avatar_url department_id joining_date designation role',
+        select: 'name employee_id department_id joining_date designation role',
         populate: { path: 'department_id', select: 'name' },
       })
       .sort({ applied_date: -1 })
       .lean();
     absentAttendance = await Attendance.find({ status: 'absent' })
-      .populate('user_id', 'name employee_id avatar_url designation role')
+      .populate('user_id', 'name employee_id designation role')
       .sort({ date: -1 })
       .lean();
   }
@@ -108,7 +114,7 @@ export async function GET(request) {
     note: a.note || '',
     employee_name: a.user_id?.name || null,
     employee_id: a.user_id?.employee_id || null,
-    avatar_url: a.user_id?.avatar_url || null,
+    avatar_url: safeListAvatarUrl(a.user_id?.avatar_url),
     employee_title: a.user_id?.designation || null,
   }));
 

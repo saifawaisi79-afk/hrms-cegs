@@ -13,7 +13,7 @@ import {
   AnimatePresence,
   LazyMotion,
   MotionConfig,
-  domAnimation,
+  domMax,
   m,
 } from 'framer-motion';
 import {
@@ -47,7 +47,7 @@ export function ReducedMotionOverrideProvider({ reduced = null, children }) {
  */
 export function MotionRoot({ children }) {
   return (
-    <LazyMotion features={domAnimation}>
+    <LazyMotion features={domMax}>
       <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </LazyMotion>
   );
@@ -763,10 +763,11 @@ export function QueuePresenceItem({ itemKey, children, className = '', style }) 
 /**
  * Banner alert wrapper (slides down on mount, collapses on dismiss).
  */
-export function PresenceBanner({ visible, children, className = '', style }) {
+export function PresenceBanner({ visible, show, children, className = '', style }) {
+  const isVisible = typeof visible === 'boolean' ? visible : Boolean(show);
   return (
     <AnimatePresence initial={false}>
-      {visible && (
+      {isVisible && (
         <m.div
           variants={bannerVariants}
           initial="initial"
@@ -787,7 +788,9 @@ export function PresenceBanner({ visible, children, className = '', style }) {
  */
 export function MotionToast({
   message,
-  tone = 'info', // 'info' | 'success' | 'error' | 'warning'
+  tone, // 'info' | 'success' | 'error' | 'warning'
+  type, // alias for tone
+  show,
   duration = 3500,
   onDismiss,
   action,
@@ -796,24 +799,27 @@ export function MotionToast({
   const reducedMotion = usePrefersReducedMotion();
   const [paused, setPaused] = useState(false);
 
+  const resolvedTone = tone || type || 'info';
   const bg =
-    tone === 'error'
+    resolvedTone === 'error'
       ? 'var(--red, #DC2626)'
-      : tone === 'success'
+      : resolvedTone === 'success'
         ? 'var(--green, #059669)'
-        : tone === 'warning'
+        : resolvedTone === 'warning'
           ? 'var(--amber, #D97706)'
           : 'var(--void, #0F172A)';
 
+  const isShown = (typeof show === 'boolean' ? show : true) && Boolean(message);
+
   useEffect(() => {
-    if (!message || !duration || paused) return undefined;
+    if (!isShown || !duration || paused) return undefined;
     const timer = setTimeout(() => onDismiss?.(), duration);
     return () => clearTimeout(timer);
-  }, [message, duration, paused, onDismiss]);
+  }, [isShown, message, duration, paused, onDismiss]);
 
   return (
     <AnimatePresence>
-      {Boolean(message) && (
+      {isShown && (
         <m.div
           role="status"
           aria-live="polite"
